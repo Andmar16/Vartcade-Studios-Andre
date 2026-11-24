@@ -87,6 +87,13 @@ namespace TDTS.UI
             canvas = c.rootCanvas.transform;
 
             BuildTracker();
+            // In the wireframe room the board's own HUD (BoardHud) replaces the old top bar, tracker and portrait
+            if (TableRoom.Current != null)
+            {
+                gameObject.AddComponent<BoardHud>();
+                Transform oldBar = transform.Find("CountdownBar");
+                if (oldBar != null) oldBar.gameObject.SetActive(false);
+            }
             BuildWaiting();
             BuildBlackout(); // built now, so pop-ups made later (pickers, banners) sit above it
 
@@ -110,8 +117,9 @@ namespace TDTS.UI
             bool offeredToMe = view.HasPendingTrade && view.TradeTo == view.LocalPlayer;
 
             RefreshTracker();
-            tracker.gameObject.SetActive(!sundown);
-            portrait.gameObject.SetActive(!sundown);
+            bool roomLayout = TableRoom.Current != null;
+            tracker.gameObject.SetActive(!sundown && !roomLayout);
+            portrait.gameObject.SetActive(!sundown && !roomLayout);
             if (portraitPuppet != null) portraitPuppet.EyesClosed = view.EyesClosed && !view.IsLocalTurn;
 
             // Waiting banner: someone else's Day turn

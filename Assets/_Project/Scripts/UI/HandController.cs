@@ -177,6 +177,11 @@ namespace TDTS.UI
         private void LayOutCards(int count)
         {
             if (count == 0) return;
+            if (TableRoom.Current != null)
+            {
+                LayOutBoardFan(count);
+                return;
+            }
             float width = ((RectTransform)cards[0].root.transform).rect.width;
             float room = ((RectTransform)transform).rect.width;
             float step = count > 1 ? Mathf.Min(width * 0.82f, (room - width) / (count - 1)) : 0f;
@@ -196,6 +201,64 @@ namespace TDTS.UI
             int front = peekIndex >= 0 && peekIndex < count ? peekIndex
                 : AskedForIndex() >= 0 ? AskedForIndex() : GameView.Current.SelectedCardIndex;
             if (front >= 0 && front < count) cards[front].root.transform.SetAsLastSibling();
+        }
+
+        /// <summary>
+        /// Board 03 fan: cards 104 x 146, 90 px apart (closer when the hand is big), turned 8 degrees apart
+        /// around their bottom edge, bottoms at y 718 of the board; the picked card rises 34 px.
+        /// </summary>
+        private void LayOutBoardFan(int count)
+        {
+            float room = ((RectTransform)transform).rect.width;
+            float width = 104f * Board.S;
+            float step = count > 1 ? Mathf.Min(90f * Board.S, (room - width) / (count - 1)) : 0f;
+            float start = room / 2f - (count - 1) * step / 2f;
+            int picked = GameView.Current.SelectedCardIndex, asked = AskedForIndex();
+            for (int i = 0; i < count; i++)
+            {
+                var rect = (RectTransform)cards[i].root.transform;
+                rect.pivot = new Vector2(0.5f, 0f);
+                rect.sizeDelta = new Vector2(104f * Board.S, 146f * Board.S);
+                float fromMiddle = i - (count - 1) / 2f;
+                bool up = i == picked || i == asked || i == peekIndex;
+                rect.anchoredPosition = new Vector2(start + i * step, (-84f + (up ? 34f : 0f)) * Board.S);
+                rect.localEulerAngles = new Vector3(0f, 0f, -fromMiddle * 8f);
+                rect.localScale = Vector3.one;
+                rect.SetSiblingIndex(i);
+            }
+            int front = peekIndex >= 0 && peekIndex < count ? peekIndex : asked >= 0 ? asked : picked;
+            if (front >= 0 && front < count) cards[front].root.transform.SetAsLastSibling();
+        }
+
+        private readonly Dictionary<int, (RectTransform face, string key)> boardFaces = new Dictionary<int, (RectTransform, string)>();
+
+        /// <summary>
+        /// Draws the board's card (104 x 146) over the scene slot, which stays as the tap target. A peek
+        /// shows the back; a peeked card gets the teal eye badge (04-4); the picked one a gold border.
+        /// </summary>
+        private void DrawBoardFace(int i, CardData card, bool revealed, bool picked)
+        {
+            CardSlotView slot = cards[i];
+            slot.background.color = new Color(0f, 0f, 0f, 0f);
+            slot.label.text = "";
+            if (typeLabels[i] != null) typeLabels[i].transform.parent.gameObject.SetActive(false);
+            peekedMarks[i].SetActive(false);
+
+            string key = $"{card.FrontName}|{card.frontUsed}|{revealed}|{picked}|{card.peeked}";
+            if (boardFaces.TryGetValue(i, out var existing) && existing.face != null && existing.key == key) return;
+            RectTransform face = existing.face;
+            if (face == null)
+            {
+                face = Board.Rect(slot.root.transform, "BoardFace", 0f, 0f, 104f, 146f);
+                face.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            }
+            CardFace.Draw(face, card, 104f, 146f, picked, revealed);
+            if (card.peeked && !revealed)
+            {
+                RectTransform eye = Board.Ellipse(face, "Peeked", 104f - 30f, -8f, 26f, 26f, UITheme.Teal, UITheme.Charcoal, 2f);
+                Board.Text(eye, "Eye", "◉", 0f, 0f, 26f, 26f, 14f, UITheme.Cream, align: TextAlignmentOptions.Center);
+            }
+            boardFaces[i] = (face, key);
         }
 
         private void Peek(int index)
@@ -308,6 +371,13 @@ namespace TDTS.UI
                 // The card picked for Trade / Play card, or asked for in a trade offered to you,
                 // lifts a little and gets a gold edge
                 bool picked = i == GameView.Current.SelectedCardIndex || i == AskedForIndex();
+
+                // Wireframe 03-9 / 06: in the room layout the card is the board's cream card face
+                if (TableRoom.Current != null)
+                {
+                    DrawBoardFace(i, card, revealed, picked);
+                    continue;
+                }
                 cards[i].root.transform.localScale = picked ? new Vector3(1.08f, 1.08f, 1f) : Vector3.one;
                 Outline outline = cards[i].root.GetComponent<Outline>();
                 if (outline != null)

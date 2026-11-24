@@ -104,26 +104,53 @@ namespace TDTS.UI
             string botTag = BotController.Current != null ? BotController.Current.TagFor(p) : "";
             label.text = $"<b>{p.playerName}</b><size=60%>{botTag}</size>\n<size=65%>{cards}  ·  {status}</size>";
             ShowPuppet(turn);
-            LayOutCards(p.hand);
 
-            // Wireframe 03-2/03-3: no box in the room, just a small name tag with their cards on the
-            // table below it; the spot only glows when it's their turn or you've picked them
+            // Wireframe 03-2/03-3: the board's "Name · N cards" tag with their cards lying on the table
             if (TableRoom.Current != null)
             {
-                string tag = active ? "#D9822BEE" : "#13191DE6";
-                label.text = $"<mark={tag} padding=\"18,18,4,4\"><b>{p.playerName}</b>  <size=70%>{cards}</size></mark>";
-                if (background != null)
-                    background.color = GameView.Current.SelectedTarget == p ? new Color(UITheme.Gold.r, UITheme.Gold.g, UITheme.Gold.b, 0.28f)
-                        : active ? new Color(UITheme.Orange.r, UITheme.Orange.g, UITheme.Orange.b, 0.18f)
-                        : Color.clear;
+                label.text = "";
+                DrawBoardSpot(p.playerName + " · " + cards, p.hand, active, GameView.Current.SelectedTarget == p);
+                if (background != null) background.color = new Color(0f, 0f, 0f, 0f);
                 return;
             }
+            LayOutCards(p.hand);
 
             // Your pick for Trade / Steal wins over the "their turn" colour
             if (background != null)
                 background.color = GameView.Current.SelectedTarget == p ? Glass(selectedColor)
                     : active ? Glass(UITheme.Orange) // the active player's name plate turns orange (wireframe 05-2)
                     : normalColor;
+        }
+
+        private RectTransform boardSpot;
+        private string boardSpotShown = "";
+
+        /// <summary>
+        /// Board 03: tag at (16,4) inside this zone (padding 3 10, radius 4, charcoal, bold 12; orange on
+        /// their turn), their cards from (4,32), 30 px apart, 46 x 64, fanned 5 degrees apart.
+        /// </summary>
+        private void DrawBoardSpot(string tagText, IReadOnlyList<CardData> hand, bool active, bool picked)
+        {
+            var key = new System.Text.StringBuilder($"{tagText}|{active}|{picked}");
+            foreach (CardData c in hand) key.Append('|').Append(c.FrontName).Append(c.frontUsed);
+            if (key.ToString() == boardSpotShown) return;
+            boardSpotShown = key.ToString();
+
+            if (boardSpot != null) Destroy(boardSpot.gameObject);
+            boardSpot = Board.Rect(transform, "BoardSpot", 0f, 0f, 200f, 104f);
+            boardSpot.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false; // taps go to the zone
+
+            int n = hand.Count;
+            for (int i = 0; i < n; i++)
+            {
+                RectTransform card = CardFace.Front(boardSpot, hand[i], 4f + i * 30f, 32f, 46f, 64f, picked);
+                card.localEulerAngles = new Vector3(0f, 0f, -((i - (n - 1) / 2f) * 5f - 2.5f));
+            }
+
+            float width = Board.Measure(boardSpot, tagText, 12f, BoardFont.Body, bold: true) + 20f;
+            RectTransform tag = Board.Box(boardSpot, "Tag", 16f, 4f, width, 21.6f, active ? UITheme.Orange : UITheme.Charcoal, 4f);
+            Board.Text(tag, "Label", tagText, 0f, 0f, width, 21.6f, 12f, active ? UITheme.Charcoal : UITheme.Cream, bold: true,
+                align: TextAlignmentOptions.Center);
         }
 
         /// <summary>Their puppet, numbered by their seat in the turn order.</summary>

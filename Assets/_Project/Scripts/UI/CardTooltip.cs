@@ -9,9 +9,10 @@ using static TDTS.UI.SundownArt;
 namespace TDTS.UI
 {
     /// <summary>
-    /// Wireframes 03-10 and 06: hover a card on PC (or long-press it for 0.35 s on a phone) to see its
-    /// name, what it does, and what its back means at Sundown if you know it. One tooltip at a time;
-    /// it closes when the pointer leaves or the finger lifts. Add it to any card with Attach.
+    /// Wireframes 03-10 and 06: hover a card on PC (or long-press it for 0.35 s on a phone) to see what
+    /// it does. Built to board 03's tooltip: 250 wide, padding 12 14, cream, 3 px charcoal border,
+    /// radius 10; a red caps line (MORNING CARD · FRONT), the name in Anton 22, the effect in Roboto 13,
+    /// then what its back means at Sundown (or that it's hidden) in grey 12. One tooltip at a time.
     /// </summary>
     public class CardTooltip : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
     {
@@ -23,10 +24,9 @@ namespace TDTS.UI
         private bool touch;
 
         private static RectTransform tip;
-        private static TextMeshProUGUI tipText;
+        private static TextMeshProUGUI eyebrow, title, body, back;
         private static CardTooltip owner;
 
-        /// <summary>Shows a tooltip for whatever card getCard returns when the pointer rests on this object.</summary>
         public static CardTooltip Attach(GameObject target, Func<CardData> getCard, Func<bool> backKnown)
         {
             var tooltip = target.GetComponent<CardTooltip>() ?? target.AddComponent<CardTooltip>();
@@ -42,11 +42,7 @@ namespace TDTS.UI
         }
 
         public void OnPointerExit(PointerEventData e) => Hide();
-
-        public void OnPointerDown(PointerEventData e)
-        {
-            pressedAt = Time.unscaledTime;
-        }
+        public void OnPointerDown(PointerEventData e) => pressedAt = Time.unscaledTime;
 
         public void OnPointerUp(PointerEventData e)
         {
@@ -56,8 +52,7 @@ namespace TDTS.UI
 
         private void Update()
         {
-            if (touch && pressedAt >= 0f && Time.unscaledTime - pressedAt >= LongPressSeconds && owner != this)
-                Show();
+            if (touch && pressedAt >= 0f && Time.unscaledTime - pressedAt >= LongPressSeconds && owner != this) Show();
             if (owner == this && tip != null) Place();
         }
 
@@ -70,7 +65,11 @@ namespace TDTS.UI
             Canvas canvas = GetComponentInParent<Canvas>();
             if (canvas == null) return;
             EnsureTip(canvas.rootCanvas.transform);
-            tipText.text = Describe(card, backKnown != null && backKnown());
+            (string e, string n, string b, string k) = Describe(card, backKnown != null && backKnown());
+            eyebrow.text = e;
+            title.text = n;
+            body.text = b;
+            back.text = k;
             tip.gameObject.SetActive(true);
             tip.SetAsLastSibling();
             owner = this;
@@ -85,19 +84,19 @@ namespace TDTS.UI
             if (tip != null) tip.gameObject.SetActive(false);
         }
 
-        // Above the card, kept on screen
+        // Up and to the right of the card, like the board; kept on screen
         private void Place()
         {
             var me = (RectTransform)transform;
             var parent = (RectTransform)tip.parent;
-            Vector3[] corners = new Vector3[4];
+            var corners = new Vector3[4];
             me.GetWorldCorners(corners);
-            Vector3 topMiddle = (corners[1] + corners[2]) / 2f;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, RectTransformUtility.WorldToScreenPoint(null, topMiddle), null, out Vector2 local);
+            Vector3 topRight = corners[2];
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, RectTransformUtility.WorldToScreenPoint(null, topRight), null, out Vector2 local);
             Vector2 size = tip.rect.size;
             Rect area = parent.rect;
-            float x = Mathf.Clamp(local.x, area.xMin + size.x / 2f + 12f, area.xMax - size.x / 2f - 12f);
-            float y = Mathf.Min(local.y + 16f, area.yMax - size.y - 12f);
+            float x = Mathf.Clamp(local.x + 12f, area.xMin + 12f, area.xMax - size.x - 12f);
+            float y = Mathf.Clamp(local.y + size.y * 0.4f, area.yMin + size.y + 12f, area.yMax - 12f);
             tip.anchoredPosition = new Vector2(x, y);
         }
 
@@ -106,45 +105,66 @@ namespace TDTS.UI
             if (tip != null && tip.parent == canvas) return;
             if (tip != null) Destroy(tip.gameObject);
 
+            float s = Board.S;
             tip = NewRect("CardTooltip", canvas, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            tip.pivot = new Vector2(0.5f, 0f);
-            Rounded(tip.gameObject.AddComponent<Image>(), UITheme.Cream, 10).raycastTarget = false;
-            var shadow = tip.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.5f);
-            shadow.effectDistance = new Vector2(0f, -6f);
-            var layout = tip.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(22, 22, 16, 18);
-            layout.childControlWidth = layout.childControlHeight = true;
-            var fit = tip.gameObject.AddComponent<ContentSizeFitter>();
-            fit.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            tip.sizeDelta = new Vector2(440f, 0f);
+            tip.pivot = new Vector2(0f, 1f);
+            tip.sizeDelta = new Vector2(250f * s, 0f);
+            Rounded(tip.gameObject.AddComponent<Image>(), UITheme.Cream, 10f * s).raycastTarget = false;
+            var edge = tip.gameObject.AddComponent<Outline>();
+            edge.effectColor = UITheme.Charcoal;
+            edge.effectDistance = new Vector2(3f * s * 0.7f, -3f * s * 0.7f);
+            var drop = tip.gameObject.AddComponent<Shadow>();
+            drop.effectColor = new Color(0f, 0f, 0f, 0.45f);
+            drop.effectDistance = new Vector2(0f, -8f * s);
 
-            tipText = NewText("Text", tip, 22, FontStyles.Normal, TextAlignmentOptions.TopLeft, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            tipText.color = UITheme.Charcoal;
+            var layout = tip.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset((int)(14f * s), (int)(14f * s), (int)(12f * s), (int)(12f * s));
+            layout.spacing = 6f * s;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            var fit = tip.gameObject.AddComponent<ContentSizeFitter>();
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            eyebrow = Line(tip, 11f, UITheme.Brick, BoardFont.Body, true, 1f);
+            title = Line(tip, 22f, UITheme.Charcoal, BoardFont.Title, false, 0f);
+            body = Line(tip, 13f, UITheme.Charcoal, BoardFont.Body, false, 0f);
+            body.lineSpacing = 8f;
+            back = Line(tip, 12f, Board.Hex("#6B5F55"), BoardFont.Body, false, 0f);
             tip.gameObject.SetActive(false);
         }
 
-        /// <summary>Kind or type, name, a one-line effect, then the back if you know it.</summary>
-        public static string Describe(CardData card, bool knowBack)
+        private static TextMeshProUGUI Line(Transform parent, float size, Color color, BoardFont font, bool bold, float spacing)
         {
-            string eyebrow, name, effect;
+            var label = NewRect("Line", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject.AddComponent<TextMeshProUGUI>();
+            if (font == BoardFont.Title) SundownFonts.UseTitle(label); else SundownFonts.Use(label);
+            label.fontSize = size * Board.S;
+            label.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
+            label.color = color;
+            label.textWrappingMode = TextWrappingModes.Normal;
+            label.raycastTarget = false;
+            if (spacing != 0f) label.characterSpacing = spacing / size * 100f;
+            return label;
+        }
+
+        /// <summary>The four lines: kind or type, name, one-line effect, and what its back means if you know it.</summary>
+        public static (string eyebrow, string name, string body, string back) Describe(CardData card, bool knowBack)
+        {
+            string eyebrow, name, body;
             if (card.HasMorningFront)
             {
-                eyebrow = card.frontUsed ? "MORNING CARD  ·  USED" : "MORNING CARD  ·  FRONT";
-                name = card.FrontName;
-                effect = MorningEffect(card.morningAction) + " Works once; the card stays in your hand.";
+                eyebrow = card.frontUsed ? "MORNING CARD · USED" : "MORNING CARD · FRONT";
+                name = card.FrontName.ToUpperInvariant();
+                body = MorningEffect(card.morningAction) + " Works once; the card stays in your hand marked USED.";
             }
             else
             {
-                eyebrow = "SUPPLY FRONT";
-                name = card.FrontName;
-                effect = "Only the back counts at Sundown. A Supply front can hide Trash, a Night card, or even the Bunker Key.";
+                eyebrow = $"SUPPLY · {TableHud.KindNames[card.frontSupply].ToUpperInvariant()} FRONT";
+                name = card.FrontName.ToUpperInvariant();
+                body = "Only the back counts at Sundown. A Supply front can hide Trash, a Night card, or even the Bunker Key.";
             }
-
-            string back = knowBack ? "Back: " + BackEffect(card) : "Back: hidden. Peek at Night to find out what it really is.";
-            return $"<size=70%><color=#B53B32><b>{eyebrow}</b></color></size>\n" +
-                   $"<size=130%><b>{name}</b></size>\n{effect}\n<size=85%><color=#13191DAA>{back}</color></size>";
+            string back = knowBack ? "Back: " + BackEffect(card) : "Back: hidden. Counts at Sundown.";
+            return (eyebrow, name, body, back);
         }
 
         private static string MorningEffect(MorningActionType action) => action switch

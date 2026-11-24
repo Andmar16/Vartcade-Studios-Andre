@@ -59,6 +59,8 @@ namespace TDTS.UI
             }
 
             BuildBackdrop(canvas.transform);
+            // The wireframe room (TableRoom) draws the table, pile and night look itself
+            if (TableRoom.Current != null) return;
             BuildNightPieces(canvas.transform);
             RestylePlayerZones();
             RestyleTable(canvas.transform);

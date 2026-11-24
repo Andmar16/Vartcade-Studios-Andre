@@ -60,6 +60,7 @@ namespace TDTS.UI
             peekButton = CopyOf(stealButton, "Peek", () => gm.PeekForLocalPlayer(gm.SelectedCardIndex));
             Style(peekButton, UITheme.Gold);
             peekButton.transform.SetSiblingIndex(stealButton.transform.GetSiblingIndex()); // first in the row
+            playCardButton.transform.SetSiblingIndex(0); // board 03-12: Play card, Trade, Scavenge from the top
             acceptButton = CopyOf(scavengeButton, "Accept trade", () => gm.AnswerTradeForLocalPlayer(true));
             Style(acceptButton, UITheme.Gold);
             declineButton = CopyOf(scavengeButton, "Decline", () => gm.AnswerTradeForLocalPlayer(false));
@@ -138,12 +139,32 @@ namespace TDTS.UI
             if (peekButton != null) peekButton.interactable = night && !PickedCardIsPeeked(gm);
         }
 
+        /// <summary>The button's name (Anton 22) with what it does underneath (Roboto 11), like board 03-12.</summary>
         private static void Hint(Button button, string name, string hint)
         {
             var label = button.GetComponentInChildren<TextMeshProUGUI>();
             if (label == null) return;
-            string text = $"{name}\n<size=46%>{hint}</size>";
-            if (label.text != text) label.text = text;
+            Transform hintT = button.transform.Find("Hint");
+            TextMeshProUGUI hintLabel;
+            if (hintT == null)
+            {
+                hintLabel = SundownArt.NewText("Hint", button.transform, 11f * Board.S, FontStyles.Normal, TextAlignmentOptions.Top,
+                    Vector2.zero, new Vector2(1f, 0.44f), new Vector2(6f, 0f), new Vector2(-6f, 0f));
+                hintLabel.enableAutoSizing = true;
+                hintLabel.fontSizeMin = 10f;
+                hintLabel.fontSizeMax = 11f * Board.S;
+                RectTransform rect = label.rectTransform;
+                rect.anchorMin = new Vector2(0f, 0.44f);
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = new Vector2(8f, 0f);
+                rect.offsetMax = new Vector2(-8f, -4f);
+                label.alignment = TextAlignmentOptions.Bottom;
+                label.fontSizeMax = 22f * Board.S;
+            }
+            else hintLabel = hintT.GetComponent<TextMeshProUGUI>();
+            hintLabel.color = label.color;
+            if (label.text != name) label.text = name;
+            if (hintLabel.text != hint) hintLabel.text = hint;
         }
 
         /// <summary>The name of the picked card when it's a Morning card you can still play.</summary>
@@ -193,8 +214,18 @@ namespace TDTS.UI
         {
             Image image = button.targetGraphic as Image ?? button.GetComponent<Image>();
             if (image == null) return;
-            SundownArt.Rounded(image, Color.white, 14);
+            SundownArt.Rounded(image, Color.white, TableRoom.Current != null ? 8f * Board.S : 14f);
             button.targetGraphic = image;
+            if (TableRoom.Current != null && button.GetComponent<Outline>() == null)
+            {
+                // Board 03-12: 3 px charcoal border and a hard 0 4px 0 shadow
+                var edge = button.gameObject.AddComponent<Outline>();
+                edge.effectColor = UITheme.Charcoal;
+                edge.effectDistance = new Vector2(3f * Board.S * 0.7f, -3f * Board.S * 0.7f);
+                var drop = button.gameObject.AddComponent<Shadow>();
+                drop.effectColor = UITheme.Charcoal;
+                drop.effectDistance = new Vector2(0f, -4f * Board.S);
+            }
             button.transition = Selectable.Transition.ColorTint;
             button.colors = SundownArt.Tints(color);
 
