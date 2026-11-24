@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using TMPro;
@@ -101,6 +102,11 @@ namespace TDTS.UI
         private IEnumerator Show()
         {
             yield return new WaitForSeconds(delaySeconds);
+            if (TableRoom.Current != null)
+            {
+                yield return ShowBoard();
+                yield break;
+            }
 
             IGameView view = GameView.Current;
             Canvas canvas = FindAnyObjectByType<Canvas>();
@@ -227,6 +233,124 @@ namespace TDTS.UI
             label.color = player.isSeated ? UITheme.Charcoal : UITheme.Cream;
 
             return row.gameObject.AddComponent<CanvasGroup>();
+        }
+
+        // ---------- Board 09, exactly ----------
+
+        /// <summary>
+        /// Wireframe board 09 (html/09_SundownResults.html): night sky, ground, the bunker (130,280) with its
+        /// glowing door and survivors standing in front of it, SUNDOWN (560,40), one row per seat (560, from top
+        /// 170, 660 x 104, 120 apart) revealed a second apart, and Play again / Menu / Show all hands.
+        /// </summary>
+        private IEnumerator ShowBoard()
+        {
+            IGameView view = GameView.Current;
+            Canvas canvas = FindAnyObjectByType<Canvas>();
+            if (view == null || canvas == null) yield break;
+            var players = view.Players.ToList();
+            PlayerData me = view.LocalPlayer;
+
+            RectTransform board = Board.Create(canvas.rootCanvas.transform, Board.Hex("#0B0E1A"), "Sundown");
+            Transform fill = board.parent.Find("SundownFill");
+            var fade = board.gameObject.AddComponent<CanvasGroup>();
+            var fillFade = fill.gameObject.AddComponent<CanvasGroup>();
+
+            var sky = NewRect("Sky", board, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject.AddComponent<RawImage>();
+            sky.texture = Board.Gradient((0f, Board.Hex("#05060C")), (0.5f, Board.Hex("#0B0E1A")), (1f, Board.Hex("#1A1012")));
+            var ground = Board.Rect(board, "Ground", 0f, 560f, 1280f, 160f).gameObject.AddComponent<RawImage>();
+            ground.texture = Board.Polygon(new[] { new Vector2(0f, .3f), new Vector2(.25f, .22f), new Vector2(.5f, .35f), new Vector2(.75f, .18f),
+                new Vector2(1f, .3f), new Vector2(1f, 1f), new Vector2(0f, 1f) }, Board.Hex("#0E0A0B"), 1280, 160);
+
+            // Bunker 130,280 300x320 (+6 border), round top; door 175,330 210x270 glowing
+            Board.Box(board, "Bunker", 130f, 280f, 312f, 332f, Board.Hex("#232E33"), 156f, Board.Hex("#0E0A0B"), 6f, 0f);
+            RectTransform door = Board.Box(board, "Door", 175f, 330f, 210f, 270f, Board.Hex("#B5782A"), 105f, radiusBottom: 0f);
+            Board.Glow(door, "Light", 50f, 120f, 110f, 120f, 40f, 0f, Board.Hex("#FFD27A", 0.9f));
+            Board.Text(board, "BunkerLabel", $"BUNKER · {view.BunkerCapacity} SEATS", 160f, 150f, 240f, 26f, 22f, UITheme.Gold, BoardFont.Title,
+                letterSpacing: 2f, align: TextAlignmentOptions.Top);
+
+            // Survivors stand at the door (big at 200,430 scale 1; the next at 290,440 scale .95; a third further right)
+            var walkers = new List<CanvasGroup>();
+            var survivors = players.Where(p => p.isSeated).ToList();
+            (float left, float top, float scale)[] spots = { (200f, 430f, 1f), (290f, 440f, 0.95f), (110f, 444f, 0.9f) };
+            for (int i = 0; i < players.Count; i++)
+            {
+                int s = survivors.IndexOf(players[i]);
+                if (s < 0 || s >= spots.Length) { walkers.Add(null); continue; }
+                bool big = i % 2 == 0;
+                float w = big ? 124f : 94f, h = big ? 148f : 140f;
+                var spot = spots[s];
+                Puppet p = Puppet.Create(board, new Vector2((spot.left + w / 2f) / 1280f, 1f - (spot.top + h * spot.scale) / 720f), i + 1, h * spot.scale * Board.S, big);
+                var g = p.gameObject.AddComponent<CanvasGroup>();
+                g.alpha = 0f;
+                walkers.Add(g);
+            }
+
+            Board.Text(board, "Title", "SUNDOWN", 560f, 36f, 500f, 70f, 64f, UITheme.Cream, BoardFont.Title, letterSpacing: 2f);
+            string streak = StreakLine();
+            Board.Text(board, "Subtitle", $"Day {view.SundownDay} is over. The hatch is closing.", 560f, 108f, 660f, 22f, 17f, Board.Hex("#B9AFA3"), BoardFont.Flavor);
+
+            // Rows: 660 x 104, 120 apart from top 170 (tighter for 5-6 players)
+            float step = Mathf.Min(120f, (634f - 170f) / players.Count);
+            float rowH = Mathf.Min(104f, step - 8f);
+            var rows = new List<CanvasGroup>();
+            for (int i = 0; i < players.Count; i++)
+            {
+                PlayerData p = players[i];
+                bool won = p.isSeated;
+                RectTransform row = Board.Box(board, "Row", 560f, 170f + i * step, 660f, rowH, Board.Hex("#12171B"), 12f, won ? UITheme.Gold : UITheme.DarkRed, 3f);
+                var clip = Board.Rect(row, "Clip", 3f, 3f, 654f, rowH - 6f);
+                clip.gameObject.AddComponent<RectMask2D>();
+                bool big = i % 2 == 0;
+                float w = big ? 124f : 94f, h = big ? 148f : 140f;
+                Puppet.Create(clip, new Vector2((1f + w * 0.72f / 2f + (big ? 0f : 15f)) / 654f, 1f - (-5f + h * 0.72f) / (rowH - 6f)), i + 1, h * 0.72f * Board.S, big);
+                Board.Text(row, "Name", p == me ? "You" : p.playerName, 120f, rowH / 2f - 22f, 360f, 30f, 26f, UITheme.Cream, BoardFont.Title);
+                Board.Text(row, "Reason", Reason(p) + (p == me && streak.Length > 0 ? $"   {streak}" : ""), 120f, rowH / 2f + 10f, 380f, 18f, 14f, Board.Hex("#B9AFA3"));
+                string tagText = won ? "SURVIVED" : "LEFT OUTSIDE";
+                float tagW = Board.Measure(row, tagText, 22f, BoardFont.Title, letterSpacing: 1f) + 28f;
+                RectTransform tag = Board.Box(row, "Tag", 660f - 3f - 20f - tagW, rowH / 2f - 19f, tagW, 38f, won ? UITheme.Gold : UITheme.DarkRed, 6f);
+                Board.Text(tag, "Label", tagText, 0f, 0f, tagW, 38f, 22f, won ? UITheme.Charcoal : UITheme.Cream, BoardFont.Title, letterSpacing: 1f,
+                    align: TextAlignmentOptions.Center);
+                var g = row.gameObject.AddComponent<CanvasGroup>();
+                g.alpha = 0f;
+                rows.Add(g);
+            }
+
+            // Buttons: left 560, bottom 26, gap 14
+            float x = 560f;
+            void Add(string text, Color fillColor, UnityEngine.Events.UnityAction action, bool outlined = false)
+            {
+                float bw = Board.Measure(board, text, 22f, BoardFont.Title, letterSpacing: 1f) + 36f + 6f;
+                Board.Poster(board, text, x, 720f - 26f - 52f, bw, 52f, fillColor, UITheme.Cream, 22f, -1f, action,
+                    border: outlined ? Board.Hex("#6A6058") : (Color?)null, shadow: !outlined);
+                x += bw + 14f;
+            }
+            if (!NetworkGameBridge.IsOnline) Add("PLAY AGAIN", UITheme.Brick, OnPlayAgainPressed);
+            Add(NetworkGameBridge.IsOnline ? "LEAVE TABLE" : "MENU", Board.Hex("#2B2F33"), OnBackToMenuPressed);
+            if (GameManager.Instance != null && !NetworkGameBridge.IsOnline)
+                Add("SHOW ALL HANDS", Board.Hex("#0D0F16"), () => ShowAllHands(canvas.rootCanvas.transform, players), outlined: true);
+
+            // Fade in, then a row a second, survivors stepping up to the door as theirs appears
+            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / 0.5f)
+            {
+                fade.alpha = fillFade.alpha = t;
+                yield return null;
+            }
+            fade.alpha = fillFade.alpha = 1f;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                RectTransform rect = (RectTransform)rows[i].transform;
+                Vector2 home = rect.anchoredPosition;
+                for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / 0.3f)
+                {
+                    rows[i].alpha = t;
+                    rect.anchoredPosition = home + new Vector2(Mathf.Lerp(60f, 0f, t), 0f);
+                    yield return null;
+                }
+                rows[i].alpha = 1f;
+                rect.anchoredPosition = home;
+                if (walkers[i] != null) walkers[i].alpha = 1f;
+                yield return new WaitForSecondsRealtime(0.7f);
+            }
         }
 
         // ---------- 09-1 Bunker scene ----------

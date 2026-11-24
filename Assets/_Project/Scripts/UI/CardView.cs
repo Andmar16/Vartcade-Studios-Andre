@@ -75,51 +75,37 @@ namespace TDTS.UI
 
         public void Flip() => ShowSide(!showingBack);
 
+        private RectTransform boardFace;
+
         private void Refresh()
         {
             if (card == null) return;
 
-            Color color = ColorFor(card, showingBack);
-            background.color = color;
-            border.effectColor = showingBack ? new Color(0f, 0f, 0f, 0.6f) : new Color(1f, 1f, 1f, 0.35f);
-
-            sideLabel.color = nameLabel.color = typeLabel.color = TextColorOn(color);
-
-            sideLabel.text = showingBack ? "BACK" : "FRONT";
-            nameLabel.text = WithSymbol(card, showingBack, showingBack ? card.BackName : card.FrontName);
-            typeLabel.text = TypeName(card, showingBack);
+            // Wireframe board 06: the cream card anatomy (CardFace), same as the hand and the table
+            var rect = (RectTransform)transform;
+            Vector2 size = rect.sizeDelta;
+            background.color = new Color(0f, 0f, 0f, 0f); // still catches taps
+            border.enabled = false;
+            sideLabel.text = nameLabel.text = typeLabel.text = "";
+            if (boardFace == null)
+            {
+                boardFace = Board.Rect(transform, "BoardFace", 0f, 0f, size.x / Board.S, size.y / Board.S);
+                boardFace.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            }
+            CardFace.Draw(boardFace, card, size.x / Board.S, size.y / Board.S, false, showingBack);
         }
 
         /// <summary>
-        /// The front of a card as everyone at the table sees it: its colour, its name in the top-left
-        /// (so it stays readable when cards overlap) and its type along the bottom. Never blocks taps.
+        /// The front of a card as everyone at the table sees it, in the board 06 anatomy (CardFace).
+        /// Never blocks taps.
         /// </summary>
         public static RectTransform Front(Transform parent, Vector2 size, CardData card)
         {
             var rect = SundownArt.NewRect("CardFront", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             rect.sizeDelta = size;
-            Color color = ColorFor(card, false);
-            SundownArt.Rounded(rect.gameObject.AddComponent<Image>(), color, 8).raycastTarget = false;
-            var edge = rect.gameObject.AddComponent<Outline>();
-            edge.effectColor = new Color(0f, 0f, 0f, 0.45f);
-            edge.effectDistance = new Vector2(1.5f, -1.5f);
-
-            float pad = Mathf.Max(3f, size.x * 0.07f);
-            var name = MakeLabel(rect, "Name", size.y * 0.16f, FontStyles.Bold, TextAlignmentOptions.TopLeft,
-                Vector2.zero, Vector2.one, new Vector2(pad, size.y * 0.24f), new Vector2(-pad, -pad));
-            name.text = WithSymbol(card, false, card.FrontName, inline: true);
-            name.enableAutoSizing = true;
-            name.fontSizeMin = 7f;
-            name.fontSizeMax = size.y * 0.16f;
-
-            var type = MakeLabel(rect, "Type", size.y * 0.08f, FontStyles.Bold, TextAlignmentOptions.BottomLeft,
-                Vector2.zero, new Vector2(1f, 0f), new Vector2(pad, pad * 0.6f), new Vector2(-pad, size.y * 0.24f));
-            type.text = card.HasMorningFront && card.frontUsed ? "USED" : TypeName(card, false);
-            type.enableAutoSizing = true;
-            type.fontSizeMin = 5f;
-            type.fontSizeMax = size.y * 0.08f;
-
-            name.color = type.color = TextColorOn(color);
+            var face = Board.Rect(rect, "Face", 0f, 0f, size.x / Board.S, size.y / Board.S);
+            face.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            CardFace.Draw(face, card, size.x / Board.S, size.y / Board.S);
             return rect;
         }
 

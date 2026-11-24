@@ -410,6 +410,14 @@ namespace TDTS.UI
             List<string> newToday = Minus(now, lastHand);
             bool caughtUp = view.PlayLog.Any(l => l.StartsWith("Catch-up"));
 
+            if (TableRoom.Current != null)
+            {
+                BoardRecap(view.CurrentDay, rondoTook, newToday, caughtUp);
+                watchingNight = false;
+                lastHand = now;
+                return;
+            }
+
             var lines = new List<string>();
             var lost = new List<string>(lostToOthers);
             var gained = new List<string>(gainedFromOthers);
@@ -431,6 +439,126 @@ namespace TDTS.UI
             watchingNight = false;
             lastHand = now;
             StartCoroutine(ShowRecap(view.CurrentDay, lines));
+        }
+
+        // ---------- 08 Morning recap, board version ----------
+
+        private struct RecapRow
+        {
+            public string icon, hex, title, detail;
+            public RecapRow(string icon, string hex, string title, string detail) { this.icon = icon; this.hex = hex; this.title = title; this.detail = detail; }
+        }
+
+        /// <summary>Board 08's rows: -1 stolen, &lt;&gt; swapped, +1 found or catch-up, ! the Rondo is coming.</summary>
+        private void BoardRecap(int day, List<string> rondoTook, List<string> newToday, bool caughtUp)
+        {
+            var rows = new List<RecapRow>();
+            var lost = new List<string>(lostToOthers);
+            var gained = new List<string>(gainedFromOthers);
+            bool handRondo = view.TodaysRondo is RondoResult.HungerDisaster or RondoResult.Outbreak or RondoResult.Tornado;
+            if (!handRondo) lost.AddRange(rondoTook); // without a hand-touching Rondo, a loss now was the night's last Steal
+            while (lost.Count > 0 && gained.Count > 0)
+            {
+                rows.Add(new RecapRow("<>", "#3B5F67", "A card in your hand was swapped.", $"You lost: {lost[0]}. You got: {gained[0]} (front)."));
+                lost.RemoveAt(0);
+                gained.RemoveAt(0);
+            }
+            foreach (string card in lost)
+                rows.Add(new RecapRow("-1", "#632B29", "A card was taken from your hand in the night.", $"You lost: {card} (front). You do not know who took it."));
+            foreach (string card in gained)
+                rows.Add(new RecapRow("+1", "#3E6B3A", "A card turned up in your hand.", $"You got: {card} (front)."));
+            if (caughtUp && newToday.Count > 0)
+                rows.Add(new RecapRow("+1", "#E5A836", "Catch-up card", "You are furthest from the bunker, so you draw 1 free card."));
+            bool quiet = rows.Count == 0;
+            if (quiet) rows.Add(new RecapRow("~", "#4E7C86", "Quiet night. Nothing missing.", "Nothing happened to your hand while your eyes were closed."));
+            if (day >= GameManager.RondoStartDay)
+                rows.Add(new RecapRow("!", "#D9822B", "The Rondo spins today.", $"Day {day} has started; the wheel comes next."));
+            StartCoroutine(ShowBoardRecap(day, rows, quiet && rows.Count == 1 ? 2f : 5f));
+        }
+
+        /// <summary>
+        /// Board 08: 330,70, 620 wide, padding 26 34, cream, 4 px charcoal border, radius 6, rotate(-1.2deg),
+        /// MORNING, DAY n in Anton 40 with YOUR NIGHT LOG; rows with a 44 px icon box, a Special Elite line and a
+        /// Roboto detail, dashed separators; the kinds you know and Continue (5), which closes it by itself.
+        /// </summary>
+        private IEnumerator ShowBoardRecap(int day, List<RecapRow> rows, float seconds)
+        {
+            float rowH = 76f;
+            float height = 4f + 26f + 40f + 6f + rows.Count * rowH + 12f + 52f + 26f + 4f;
+            RectTransform root = Board.Rect(canvas, "MorningRecap", 0f, 0f, 1280f, 720f);
+            root.anchorMin = root.anchorMax = new Vector2(0.5f, 0.5f);
+            root.pivot = new Vector2(0.5f, 0.5f);
+            root.anchoredPosition = Vector2.zero;
+            var group = root.gameObject.AddComponent<CanvasGroup>();
+            var tint = Board.Rect(root, "Tint", -400f, -200f, 2080f, 1120f).gameObject.AddComponent<RawImage>();
+            tint.texture = Board.Gradient((0f, new Color(242f / 255f, 140f / 255f, 58f / 255f, 0.25f)), (1f, new Color(10f / 255f, 8f / 255f, 8f / 255f, 0.55f)));
+
+            RectTransform note = Board.Rect(root, "Note", 330f, 70f, 620f, height);
+            note.pivot = new Vector2(0.5f, 0.5f);
+            note.anchoredPosition += new Vector2(310f * Board.S, -height / 2f * Board.S);
+            note.localEulerAngles = new Vector3(0f, 0f, 1.2f);
+            var shadow = Board.Rect(note, "Shadow", -30f, -10f, 680f, height + 60f).gameObject.AddComponent<RawImage>();
+            shadow.texture = PoolTexture();
+            shadow.color = new Color(0f, 0f, 0f, 0.6f);
+            RectTransform card = Board.Box(note, "Card", 0f, 0f, 620f, height, UITheme.Cream, 6f, UITheme.Charcoal, 4f);
+
+            Board.Text(card, "Title", $"MORNING, DAY {day}", 38f, 28f, 420f, 44f, 40f, UITheme.Charcoal, BoardFont.Title, letterSpacing: 1f);
+            Board.Text(card, "Label", "YOUR NIGHT LOG", 380f, 50f, 200f, 14f, 11f, UITheme.Brick, bold: true, letterSpacing: 1f, align: TextAlignmentOptions.TopRight);
+
+            var lines = new List<CanvasGroup>();
+            float y = 30f + 40f + 6f;
+            foreach (RecapRow row in rows)
+            {
+                var line = Board.Rect(card, "Row", 38f, y, 544f, rowH);
+                var fade = line.gameObject.AddComponent<CanvasGroup>();
+                fade.alpha = 0f;
+                lines.Add(fade);
+                RectTransform icon = Board.Box(line, "Icon", 0f, 12f, 44f, 44f, Board.Hex(row.hex), 8f, UITheme.Charcoal, 2f);
+                Board.Text(icon, "Symbol", row.icon, 0f, 0f, 44f, 44f, 18f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Center);
+                var title = Board.Text(line, "Title", row.title, 58f, 12f, 486f, 24f, 19f, UITheme.Charcoal, BoardFont.Flavor);
+                title.textWrappingMode = TextWrappingModes.Normal;
+                Board.Text(line, "Detail", row.detail, 58f, 40f, 486f, 20f, 14f, Board.Hex("#4A423C")).textWrappingMode = TextWrappingModes.Normal;
+                Board.Dashed(line, "Rule", 0f, rowH - 2f, 544f, 2f, Board.Hex("#C9BBA8"), 2f);
+                y += rowH;
+            }
+
+            Board.Text(card, "Kinds", KindsNow(), 38f, y + 28f, 340f, 18f, 13f, Board.Hex("#6B5F55"));
+            Button go = Board.Poster(card, "CONTINUE (5)", 620f - 4f - 34f - 180f, y + 12f, 180f, 52f, UITheme.Brick, UITheme.Cream, 22f, -1f,
+                () => { if (root != null) Destroy(root.gameObject); });
+            TextMeshProUGUI goLabel = go.GetComponentInChildren<TextMeshProUGUI>();
+
+            // Slides up and settles; each line writes in 0.15 s after the last
+            Vector2 home = note.anchoredPosition;
+            for (float t = 0f; t < 1f && root != null; t += Time.unscaledDeltaTime / 0.35f)
+            {
+                group.alpha = t;
+                note.anchoredPosition = home + new Vector2(0f, Mathf.Lerp(-120f, 0f, 1f - (1f - t) * (1f - t)));
+                yield return null;
+            }
+            if (root == null) yield break;
+            group.alpha = 1f;
+            note.anchoredPosition = home;
+            foreach (CanvasGroup line in lines)
+            {
+                if (root == null) yield break;
+                line.alpha = 1f;
+                yield return new WaitForSecondsRealtime(0.15f);
+            }
+            for (float left = seconds; left > 0f && root != null; left -= Time.unscaledDeltaTime)
+            {
+                goLabel.text = $"CONTINUE ({Mathf.CeilToInt(left)})";
+                yield return null;
+            }
+            if (root != null) Destroy(root.gameObject);
+        }
+
+        /// <summary>"Kinds now: 2 of 3 (Food, Entertainment)", from the cards you've peeked.</summary>
+        private string KindsNow()
+        {
+            var known = new List<string>();
+            foreach (CardData c in view.LocalPlayer?.hand ?? new List<CardData>())
+                if (c.peeked && c.back == BackType.Supply && !known.Contains(KindNames[c.backSupply])) known.Add(KindNames[c.backSupply]);
+            return known.Count == 0 ? "Kinds now: 0 of 3" : $"Kinds now: {Mathf.Min(3, known.Count)} of 3 ({string.Join(", ", known)})";
         }
 
         private static List<string> Minus(List<string> from, List<string> take)

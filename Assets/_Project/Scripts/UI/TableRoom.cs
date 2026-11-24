@@ -56,6 +56,7 @@ namespace TDTS.UI
             if (canvas == null) { enabled = false; return; }
             Transform root = canvas.rootCanvas.transform;
             BuildRoom(root);
+            gameObject.AddComponent<RondoOverlay>(); // board 07: the Rondo spin and result
             LayOutTable(root);
         }
 

@@ -240,7 +240,8 @@ namespace TDTS.UI
 
             spinning = false;
             Land(landed.Value);
-            StartCoroutine(Announce(landed.Value));
+            // In the wireframe room the big overlay (RondoOverlay, board 07) announces it
+            if (TableRoom.Current == null) StartCoroutine(Announce(landed.Value));
         }
 
         /// <summary>Stops on the result: its wedge stays bright, the rest dim, and the pill names it.</summary>
