@@ -173,7 +173,11 @@ namespace TDTS.UI
         // Everyone's eyes are closed at Night (wireframe 04-2)
         private void Update()
         {
-            if (puppet != null && GameView.Current != null) puppet.EyesClosed = GameView.Current.EyesClosed;
+            if (puppet == null || GameView.Current == null) return;
+            IGameView v = GameView.Current;
+            puppet.EyesClosed = v.EyesClosed;
+            // Board 05-2: the active player thinks ("...") while you wait
+            puppet.Thinking = TableRoom.Current != null && v.ActivePlayer == GetPlayer() && !v.IsLocalTurn && v.CurrentState == GameState.DayPhase && !v.EyesClosed;
         }
 
         // Highlights stay a little see-through, like the panel itself

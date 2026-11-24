@@ -56,6 +56,7 @@ namespace TDTS.UI
             SetLabel(skipButton, "End turn");
 
             nightPlayButton = CopyOf(stealButton, "Play card", gm.PlaySelectedForLocalPlayer);
+            Style(nightPlayButton, UITheme.Gold); // board 04: the Night card (Flashlight) button is gold
             // Tapping a card at Night only picks it; this looks at the back of the picked card (1 action)
             peekButton = CopyOf(stealButton, "Peek", () => gm.PeekForLocalPlayer(gm.SelectedCardIndex));
             Style(peekButton, UITheme.Gold);
@@ -124,16 +125,28 @@ namespace TDTS.UI
             Hint(tradeButton, "Trade", "Pick a card + player");
             Hint(scavengeButton, "Scavenge", gm.DeckCount > 0 ? "Draw 1 card" : "The pile is empty");
             Hint(playCardButton, "Play card", PickedMorningName(gm) ?? "Pick an unused Morning card");
-            if (nightPlayButton != null) Hint(nightPlayButton, "Play card", "A peeked Night card");
-            if (peekButton != null) Hint(peekButton, "Peek", gm.PeeksThisTurn == 0 ? "Required: look at a back" : "Look at another back");
+            // Board 04-5: Peek again, and the Night card named after the one you picked (gold, like the Flashlight)
+            if (nightPlayButton != null) Hint(nightPlayButton, PickedNightName(gm) ?? "Night card", "Night card · 1 use");
+            if (peekButton != null)
+            {
+                bool again = gm.PeeksThisTurn > 0;
+                Hint(peekButton, again ? "Peek again" : "Peek", again ? "Look at a back" : "Required: look at a back");
+                if (TableRoom.Current != null) peekButton.colors = SundownArt.Tints(again ? UITheme.TealDark : UITheme.Gold);
+            }
 
             // One Steal or Swap a night
             stealButton.interactable = night && !gm.StoleOrSwappedThisTurn;
             swapButton.interactable = night && !gm.StoleOrSwappedThisTurn;
             // Disabled buttons say why (wireframe 04-5)
             bool usedUp = night && gm.StoleOrSwappedThisTurn;
-            Hint(stealButton, "Steal", usedUp ? "One per Night" : "Pick one of their cards");
-            Hint(swapButton, "Swap", usedUp ? "One per Night" : "Yours for a random one of theirs");
+            Hint(stealButton, "Steal", usedUp ? "One per Night" : "Pick a card by its front");
+            Hint(swapButton, "Swap", usedUp ? "One per Night" : "Random card");
+            // The board's incoming-trade card (05-6) answers trades in the room layout
+            if (TableRoom.Current != null)
+            {
+                if (acceptButton != null) acceptButton.gameObject.SetActive(false);
+                if (declineButton != null) declineButton.gameObject.SetActive(false);
+            }
             skipButton.interactable = night && gm.PeeksThisTurn > 0;
             if (nightPlayButton != null) nightPlayButton.interactable = night && !PickedCardIsUnplayable(gm, false);
             if (peekButton != null) peekButton.interactable = night && !PickedCardIsPeeked(gm);
@@ -165,6 +178,16 @@ namespace TDTS.UI
             hintLabel.color = label.color;
             if (label.text != name) label.text = name;
             if (hintLabel.text != hint) hintLabel.text = hint;
+        }
+
+        /// <summary>The name of the picked card's Night back once you've peeked it (Flashlight, Night Skip, Day Skip).</summary>
+        private static string PickedNightName(IGameView gm)
+        {
+            var hand = gm.LocalPlayer?.hand;
+            int index = gm.SelectedCardIndex;
+            if (hand == null || index < 0 || index >= hand.Count) return null;
+            var card = hand[index];
+            return card.HasNightBack && card.peeked ? card.BackName : null;
         }
 
         /// <summary>The name of the picked card when it's a Morning card you can still play.</summary>

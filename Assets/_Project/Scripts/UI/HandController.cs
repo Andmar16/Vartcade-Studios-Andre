@@ -66,6 +66,7 @@ namespace TDTS.UI
             GameView.Current.OnHandsChanged += HandleHandsChanged;
             GameView.Current.OnTargetChanged += Refresh; // selected card changed
             GameView.Current.OnLocalPeek += Peek;
+            GameView.Current.OnTurnChanged += Refresh; // the fan changes size between your turn and waiting
             Refresh(); // hands may already have been dealt before we subscribed
         }
 
@@ -75,6 +76,7 @@ namespace TDTS.UI
             GameView.Current.OnHandsChanged -= HandleHandsChanged;
             GameView.Current.OnTargetChanged -= Refresh;
             GameView.Current.OnLocalPeek -= Peek;
+            GameView.Current.OnTurnChanged -= Refresh;
         }
 
         private void HandleHandsChanged()
@@ -209,21 +211,25 @@ namespace TDTS.UI
         /// </summary>
         private void LayOutBoardFan(int count)
         {
+            // Board 05-4: while it isn't your turn the cards are 96 x 134, 86 apart, a little lower
+            IGameView view = GameView.Current;
+            bool waiting = !view.IsLocalTurn && !(view.HasPendingTrade && view.TradeTo == view.LocalPlayer);
+            float scale = waiting ? 96f / 104f : 1f;
             float room = ((RectTransform)transform).rect.width;
-            float width = 104f * Board.S;
-            float step = count > 1 ? Mathf.Min(90f * Board.S, (room - width) / (count - 1)) : 0f;
+            float width = 104f * Board.S * scale;
+            float step = count > 1 ? Mathf.Min((waiting ? 86f : 90f) * Board.S, (room - width) / (count - 1)) : 0f;
             float start = room / 2f - (count - 1) * step / 2f;
-            int picked = GameView.Current.SelectedCardIndex, asked = AskedForIndex();
+            int picked = view.SelectedCardIndex, asked = AskedForIndex();
             for (int i = 0; i < count; i++)
             {
                 var rect = (RectTransform)cards[i].root.transform;
                 rect.pivot = new Vector2(0.5f, 0f);
                 rect.sizeDelta = new Vector2(104f * Board.S, 146f * Board.S);
                 float fromMiddle = i - (count - 1) / 2f;
-                bool up = i == picked || i == asked || i == peekIndex;
-                rect.anchoredPosition = new Vector2(start + i * step, (-84f + (up ? 34f : 0f)) * Board.S);
-                rect.localEulerAngles = new Vector3(0f, 0f, -fromMiddle * 8f);
-                rect.localScale = Vector3.one;
+                bool up = !waiting && (i == picked || i == asked || i == peekIndex);
+                rect.anchoredPosition = new Vector2(start + i * step, ((waiting ? -100f : -84f) + (up ? 34f : 0f)) * Board.S);
+                rect.localEulerAngles = new Vector3(0f, 0f, -fromMiddle * (waiting ? 6.7f : 8f));
+                rect.localScale = new Vector3(scale, scale, 1f);
                 rect.SetSiblingIndex(i);
             }
             int front = peekIndex >= 0 && peekIndex < count ? peekIndex : asked >= 0 ? asked : picked;
@@ -255,8 +261,10 @@ namespace TDTS.UI
             CardFace.Draw(face, card, 104f, 146f, picked, revealed);
             if (card.peeked && !revealed)
             {
-                RectTransform eye = Board.Ellipse(face, "Peeked", 104f - 30f, -8f, 26f, 26f, UITheme.Teal, UITheme.Charcoal, 2f);
-                Board.Text(eye, "Eye", "◉", 0f, 0f, 26f, 26f, 14f, UITheme.Cream, align: TextAlignmentOptions.Center);
+                // Board 04-4: right -8, top -8, 26 px teal disc with a cream ring and an eye
+                RectTransform eye = Board.Ellipse(face, "Peeked", 104f - 26f + 8f, -8f, 26f, 26f, UITheme.Teal, UITheme.Cream, 2f);
+                Board.Ellipse(eye, "White", 5f, 8.5f, 16f, 9f, UITheme.Cream);
+                Board.Ellipse(eye, "Pupil", 10f, 10f, 6f, 6f, UITheme.Teal);
             }
             boardFaces[i] = (face, key);
         }

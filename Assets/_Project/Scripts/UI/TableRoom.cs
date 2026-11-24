@@ -33,7 +33,12 @@ namespace TDTS.UI
         private RectTransform board, seats, spotlight, lampGlow;
         private RawImage windowSky;
         private RectTransform windowSun;
-        private Image windowMoon, nightTint, dimmer;
+        private Image windowMoon, nightTint, edge, fill;
+        private Image[] bulb;
+        private RawImage tableImage, nightVignette, moonlight;
+        private Texture2D tableDay, tableNight;
+        private RectTransform waitVignette;
+        private bool paintedNight;
         private TextMeshProUGUI pileLabel;
         private int skyDay = -1;
         private bool skyNight;
@@ -66,7 +71,9 @@ namespace TDTS.UI
         private void BuildRoom(Transform canvas)
         {
             board = Board.Create(canvas, Board.Hex("#241C1A"), "TableBoard");
-            board.parent.Find("TableBoardFill").SetAsFirstSibling();
+            Transform fillT = board.parent.Find("TableBoardFill");
+            fillT.SetAsFirstSibling();
+            fill = fillT.GetComponent<Image>();
             board.SetSiblingIndex(1);
 
             // Wall planks: repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 80px, rgba(0,0,0,.08) 80px 82px), top 330
@@ -98,17 +105,19 @@ namespace TDTS.UI
             spot.raycastTarget = false;
 
             // The table: 90,330 1100x390, clip-path polygon(18% 0, 82% 0, 100% 100%, 0 100%), #3E2A1F
-            var table = Board.Rect(board, "Table", 90f, 330f, 1100f, 390f).gameObject.AddComponent<RawImage>();
-            table.texture = Board.Polygon(new[] { new Vector2(0.18f, 0f), new Vector2(0.82f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) },
-                Board.Hex("#3E2A1F"), 1100, 390);
-            table.raycastTarget = false;
-            Board.Box(board, "Edge", 289f, 322f, 702f, 14f, Board.Hex("#2A1C15"), 3f);
+            tableImage = Board.Rect(board, "Table", 90f, 330f, 1100f, 390f).gameObject.AddComponent<RawImage>();
+            var shape = new[] { new Vector2(0.18f, 0f), new Vector2(0.82f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) };
+            tableDay = Board.Polygon(shape, Board.Hex("#3E2A1F"), 1100, 390);
+            tableNight = Board.Polygon(shape, Board.Hex("#20262B"), 1100, 390); // board 04
+            tableImage.texture = tableDay;
+            tableImage.raycastTarget = false;
+            edge = Board.Box(board, "Edge", 289f, 322f, 702f, 14f, Board.Hex("#2A1C15"), 3f).GetComponent<Image>();
             DashedOval(board, 420f, 380f, 446f, 156f, new Color(244f / 255f, 233f / 255f, 216f / 255f, 0.18f));
 
             // Lamp in front of the wall and the table
             Plain(board, "Cord", 638f, 0f, 3f, 70f, Dark);
             Board.Box(board, "Shade", 610f, 68f, 66f, 32f, Board.Hex("#2D3A3E"), 30f, Dark, 3f, 4f);
-            Board.Box(board, "Bulb", 630f, 90f, 20f, 16f, Board.Hex("#FFD27A"), 0f, radiusBottom: 10f);
+            bulb = Board.Box(board, "Bulb", 630f, 90f, 20f, 16f, Board.Hex("#FFD27A"), 0f, radiusBottom: 10f).GetComponentsInChildren<Image>();
 
             // 03-4: draw pile at 520,400 (backs at 0,0 / 4,-4 / 8,-8) and its label; the Rondo label
             for (int i = 0; i < 3; i++)
@@ -120,8 +129,65 @@ namespace TDTS.UI
             Board.Text(board, "RondoLabel", "Rondo · from Day 6", 686f, 504f, 90f, 30f, 11f, Board.Hex("#B9AFA3"), bold: true,
                 align: TextAlignmentOptions.Top).textWrappingMode = TextWrappingModes.Normal;
 
-            dimmer = Plain(board, "SpotlightDim", 0f, 0f, 1280f, 720f, new Color(0f, 0f, 0f, 0f));
-            nightTint = Plain(board, "NightTint", 0f, 0f, 1280f, 720f, new Color(0.04f, 0.13f, 0.17f, 0f));
+            // 04-1: rgba(20,50,60,.45) over everything, a vignette (ellipse at 50% 85%, clear to 30%, .55 at the
+            // edge) and moonlight on the middle seat (560,215 220x200, rgba(215,235,240,.28))
+            nightTint = Plain(board, "NightTint", 0f, 0f, 1280f, 720f, new Color(20f / 255f, 50f / 255f, 60f / 255f, 0f));
+            nightVignette = Board.Rect(board, "NightVignette", 640f - 905f, 612f - 865f, 1810f, 1730f).gameObject.AddComponent<RawImage>();
+            nightVignette.texture = VignetteTexture(0.3f);
+            nightVignette.color = new Color(0f, 0f, 0f, 0f);
+            nightVignette.raycastTarget = false;
+            moonlight = Board.Rect(board, "Moonlight", 560f, 215f, 220f, 200f).gameObject.AddComponent<RawImage>();
+            moonlight.texture = PoolTexture();
+            moonlight.color = new Color(215f / 255f, 235f / 255f, 240f / 255f, 0f);
+            moonlight.raycastTarget = false;
+
+            // 05-2: radial-gradient(ellipse 260px 300px at the active seat, clear to rgba(0,0,0,.62)), with the
+            // rest of the room at .62
+            waitVignette = Board.Rect(board, "WaitVignette", 0f, 0f, 1280f, 720f);
+            var waitGroup = waitVignette.gameObject.AddComponent<CanvasGroup>();
+            waitGroup.alpha = 0f;
+            waitGroup.blocksRaycasts = false;
+            var hole = Board.Rect(waitVignette, "Hole", 0f, 0f, 520f, 600f).gameObject.AddComponent<RawImage>();
+            hole.texture = VignetteTexture(0f);
+            hole.color = new Color(0f, 0f, 0f, 0.62f);
+            hole.raycastTarget = false;
+            for (int i = 0; i < 4; i++) Plain(waitVignette, "Side", 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.62f));
+        }
+
+        /// <summary>Clear in the middle, black at the ellipse's edge and beyond (alpha set by the image colour).</summary>
+        private static Texture2D VignetteTexture(float inner)
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x + 0.5f) / size * 2f - 1f, dy = (y + 0.5f) / size * 2f - 1f;
+                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01((d - inner) / (1f - inner))));
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        /// <summary>Moves the 05-2 spotlight hole to (cx, cy) on the board and fills the rest around it.</summary>
+        private void PlaceWaitVignette(float cx, float cy)
+        {
+            Board.At((RectTransform)waitVignette.Find("Hole"), cx - 260f, cy - 300f, 520f, 600f);
+            float l = cx - 260f, r = cx + 260f, t = cy - 300f, b = cy + 300f;
+            int i = 0;
+            foreach (Transform side in waitVignette)
+            {
+                if (side.name != "Side") continue;
+                var rect = (RectTransform)side;
+                switch (i++)
+                {
+                    case 0: Board.At(rect, -10f, -10f, l + 10f, 740f); break;            // left
+                    case 1: Board.At(rect, r, -10f, 1290f - r, 740f); break;              // right
+                    case 2: Board.At(rect, l, -10f, r - l, Mathf.Max(0f, t + 10f)); break; // above
+                    default: Board.At(rect, l, b, r - l, Mathf.Max(0f, 730f - b)); break; // below
+                }
+            }
         }
 
         private void BuildWindow()
@@ -188,24 +254,35 @@ namespace TDTS.UI
         {
             if (view == null) { view = GameView.Current; if (view == null) return; }
 
+            // 04-1: the lamp goes out over 1.2 s and the room turns to its Night colours
             night = Mathf.MoveTowards(night, view.EyesClosed ? 1f : 0f, Time.deltaTime / 1.2f);
             lampGlow.GetComponent<RawImage>().color = UITheme.WithAlpha(LampColor, 0.30f * (1f - night));
-            nightTint.color = new Color(nightTint.color.r, nightTint.color.g, nightTint.color.b, 0.5f * night);
+            nightTint.color = new Color(nightTint.color.r, nightTint.color.g, nightTint.color.b, 0.45f * night);
+            nightVignette.color = new Color(0f, 0f, 0f, 0.55f * night);
+            moonlight.color = new Color(moonlight.color.r, moonlight.color.g, moonlight.color.b, 0.28f * night);
+            bool isNight = night > 0.5f;
+            if (isNight != paintedNight)
+            {
+                paintedNight = isNight;
+                fill.color = Board.Hex(isNight ? "#1B1E26" : "#241C1A");
+                tableImage.texture = isNight ? tableNight : tableDay;
+                edge.color = Board.Hex(isNight ? "#151A1E" : "#2A1C15");
+                foreach (Image b in bulb) b.color = Board.Hex(isNight ? "#3A3A3A" : "#FFD27A");
+            }
             pileLabel.text = $"Draw pile · {view.DeckCount}";
 
             if (view.CurrentDay != skyDay || view.EyesClosed != skyNight) PaintWindow(view.CurrentDay, view.SundownDay, view.EyesClosed);
 
-            // 05-2: a soft light on whoever is taking their Day turn
+            // 05-2: someone else's Day turn: the room darkens except around their seat
             int seat = SeatOf(view.ActivePlayer);
             bool spot = seat > 0 && !view.IsLocalTurn && view.CurrentState == GameState.DayPhase && !view.EyesClosed;
             if (spot)
             {
                 var s = SeatBox[seat];
-                Board.At(spotlight, s.left + (s.big ? 62f : 47f) - 150f, s.top - 120f, 300f, 420f);
+                PlaceWaitVignette(s.left + (s.big ? 62f : 47f), s.top + 125f);
             }
-            var spotImage = spotlight.GetComponent<RawImage>();
-            spotImage.color = new Color(1f, 0.85f, 0.55f, Mathf.MoveTowards(spotImage.color.a, spot ? 0.3f : 0f, Time.deltaTime * 2f));
-            dimmer.color = new Color(0f, 0f, 0f, Mathf.MoveTowards(dimmer.color.a, spot ? 0.25f : 0f, Time.deltaTime * 2f));
+            var group = waitVignette.GetComponent<CanvasGroup>();
+            group.alpha = Mathf.MoveTowards(group.alpha, spot ? 1f : 0f, Time.deltaTime * 3f);
         }
 
         private int SeatOf(PlayerData player)
@@ -222,12 +299,15 @@ namespace TDTS.UI
             skyNight = isNight;
             float t = Mathf.Clamp01((day - 1f) / Mathf.Max(1f, sundown - 1f));
             Color Dim(string hex) => Color.Lerp(Board.Hex(hex), Board.Hex("#07070C"), t * 0.85f);
+            // Board 04: night sky linear-gradient(#0B0E1A, #10203A), moon at 140,18 (26 px, #D7E3E6)
             windowSky.texture = isNight
-                ? Board.Gradient((0f, Board.Hex("#03040A")), (0.55f, Board.Hex("#0B1020")), (1f, Board.Hex("#14193A")))
+                ? Board.Gradient((0f, Board.Hex("#0B0E1A")), (1f, Board.Hex("#10203A")))
                 : Board.Gradient((0f, Dim("#3B2A4A")), (0.55f, Dim("#6B331E")), (1f, Dim("#F28C3A")));
             windowSun.gameObject.SetActive(!isNight);
             Board.At(windowSun, 90f, 62f + t * 50f, 54f, 54f);
             windowMoon.gameObject.SetActive(isNight);
+            Board.At(windowMoon.rectTransform, 140f, 18f, 26f, 26f);
+            windowMoon.color = Board.Hex("#D7E3E6");
         }
 
         // ---------- The scene's pieces, where the board has them ----------

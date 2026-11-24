@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -19,6 +20,27 @@ namespace TDTS.UI
         private float nextBlink, blinkUntil, phase;
 
         public bool EyesClosed { get; set; }
+
+        private RectTransform bubble;
+        private bool big;
+
+        /// <summary>
+        /// Board 05-2: the active player's "..." thought bubble (cream, 2 px border, radius 14, bold 14),
+        /// at left 88 (big 118), top -14 of the puppet box.
+        /// </summary>
+        public bool Thinking
+        {
+            get => bubble != null && bubble.gameObject.activeSelf;
+            set
+            {
+                if (value && bubble == null)
+                {
+                    bubble = Board.Box(transform, "Thinking", big ? 118f : 88f, -14f, 36f, 21f, UITheme.Cream, 14f, UITheme.Charcoal, 2f);
+                    Board.Text(bubble, "Dots", "...", 0f, -4f, 36f, 21f, 14f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Top);
+                }
+                if (bubble != null) bubble.gameObject.SetActive(value);
+            }
+        }
 
         private static readonly Color Outline = Board.Hex("#13191D");
         private static readonly Color Suit = Board.Hex("#4E7C86");
@@ -48,6 +70,7 @@ namespace TDTS.UI
         private void Build(RectTransform root, int seat, bool big)
         {
             phase = seat * 1.7f;
+            this.big = big;
             Color skin = Skins[(seat + 1) % Skins.Length];
             Color hair = Hair[seat % Hair.Length];
 

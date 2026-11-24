@@ -125,7 +125,7 @@ namespace TDTS.UI
             // Waiting banner: someone else's Day turn
             bool showWaiting = !sundown && !view.IsLocalTurn && view.ActivePlayer != null
                                && view.CurrentState == GameState.DayPhase && !view.EyesClosed && !offeredToMe;
-            Fade(waiting, showWaiting, 6f);
+            Fade(waiting, showWaiting && TableRoom.Current == null, 6f); // the room layout uses BoardHud's banner
             if (showWaiting) RefreshWaiting();
 
             // Blackout: other players' turns with eyes closed (Night, or a Blackout Day), unless paused
@@ -338,7 +338,7 @@ namespace TDTS.UI
             blackout = rect.gameObject.AddComponent<CanvasGroup>();
             blackout.alpha = 0f;
             Image dark = rect.gameObject.AddComponent<Image>();
-            dark.color = new Color32(0x05, 0x06, 0x0C, 255);
+            dark.color = new Color32(0x05, 0x07, 0x0A, 255); // board 05-7: #05070A
 
             // Moon and two closed eyes
             MenuBackground.Shape(rect, new Vector2(0.5f, 0.66f), new Vector2(110f, 110f), UITheme.WithAlpha(UITheme.Cream, 0.85f), circle: true);
@@ -346,7 +346,7 @@ namespace TDTS.UI
             bite.anchoredPosition = new Vector2(28f, 14f);
             for (int side = -1; side <= 1; side += 2)
             {
-                RectTransform eye = MenuBackground.Shape(rect, new Vector2(0.5f, 0.5f), new Vector2(90f, 10f), UITheme.WithAlpha(UITheme.Cream, 0.7f), cornerScale: 5f);
+                RectTransform eye = MenuBackground.Shape(rect, new Vector2(0.5f, 0.5f), new Vector2(60f, 6f), new Color32(0x9F, 0xB7, 0xBD, 255), cornerScale: 3f);
                 eye.anchoredPosition = new Vector2(side * 70f, 30f);
             }
 
@@ -358,10 +358,11 @@ namespace TDTS.UI
             var line = NewText("Line", rect, 28, FontStyles.Italic, TextAlignmentOptions.Center,
                 new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, -120f), new Vector2(0f, -76f));
             line.text = "Someone is moving in the dark...";
-            line.color = UITheme.WithAlpha(UITheme.Cream, 0.65f);
+            line.color = new Color32(0x9F, 0xB7, 0xBD, 255);
+            SundownFonts.UseFlavor(line);
 
             var track = NewRect("Track", rect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-220f, -160f), new Vector2(220f, -152f));
-            Rounded(track.gameObject.AddComponent<Image>(), UITheme.WithAlpha(UITheme.Cream, 0.12f), 4).raycastTarget = false;
+            Rounded(track.gameObject.AddComponent<Image>(), new Color32(0x1A, 0x22, 0x26, 255), 4).raycastTarget = false;
             blackoutPulse = NewRect("Pulse", track, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             blackoutPulse.pivot = new Vector2(0f, 0.5f);
             Rounded(blackoutPulse.gameObject.AddComponent<Image>(), UITheme.Teal, 4).raycastTarget = false;

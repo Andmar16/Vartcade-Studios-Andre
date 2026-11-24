@@ -89,12 +89,16 @@ namespace TDTS.UI
 
             if (card.HasMorningFront && card.frontUsed)
             {
-                Board.Box(face, "Veil", 0f, 0f, w, h, new Color(0.45f, 0.45f, 0.45f, 0.55f), 8f);
-                RectTransform stamp = Board.Box(face, "Used", w * 0.12f, h * 0.4f, w * 0.76f, h * 0.18f, UITheme.Cream, 4f, UITheme.Brick, 3f);
+                // Board 04: veil rgba(40,40,40,.55); stamp centred at 50% / 45%, rotate(-14deg), 3 px brick border,
+                // cream, Anton (17 % of the width), padding 3 8, letter-spacing 1
+                Board.Box(face, "Veil", 0f, 0f, w, h, new Color(40f / 255f, 40f / 255f, 40f / 255f, 0.55f), 8f);
+                float size = w * 0.17f;
+                float sw = Board.Measure(face, "USED", size, BoardFont.Title, letterSpacing: 1f) + 16f + 6f, sh = size + 6f + 6f;
+                RectTransform stamp = Board.Box(face, "Used", (w - sw) / 2f, h * 0.45f - sh / 2f, sw, sh, UITheme.Cream, 0f, UITheme.Brick, 3f);
                 stamp.pivot = new Vector2(0.5f, 0.5f);
-                stamp.anchoredPosition += new Vector2(w * 0.38f * Board.S, -h * 0.09f * Board.S);
-                stamp.localEulerAngles = new Vector3(0f, 0f, 12f);
-                Board.Text(stamp, "Label", "USED", 0f, 0f, w * 0.76f, h * 0.18f, w * 0.16f, UITheme.Brick, BoardFont.Title, letterSpacing: 2f,
+                stamp.anchoredPosition += new Vector2(sw / 2f * Board.S, -sh / 2f * Board.S);
+                stamp.localEulerAngles = new Vector3(0f, 0f, 14f);
+                Board.Text(stamp, "Label", "USED", 0f, 0f, sw, sh, size, UITheme.Brick, BoardFont.Title, letterSpacing: 1f,
                     align: TextAlignmentOptions.Center);
             }
         }
