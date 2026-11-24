@@ -9,11 +9,10 @@ using static TDTS.UI.SundownArt;
 namespace TDTS.UI
 {
     /// <summary>
-    /// The title screen, built from wireframe 01 (v0.1): the animated environment with the bunker
-    /// hatch, the logo and tagline, Play online / Play vs bots / Tutorial, the Cards, Profile and
-    /// Settings row, Quit on PC, an idle puppet by the hatch and the profile chip.
-    /// Builds its own UI at runtime and hides the scene's older canvas.
-    /// Attach to an empty "MainMenuController" GameObject in the MainMenu scene.
+    /// The title screen, built to wireframe board 01 (html/01_MainMenu.html) number for number:
+    /// the environment (MenuBackground), the logo and tagline, Play online / Play vs bots / Tutorial,
+    /// the Cards, Profile and Settings row, Quit on PC, the puppet by the hatch, the profile chip and
+    /// the footer. Builds its own UI at runtime and hides the scene's older canvas.
     /// </summary>
     public class MainMenuController : MonoBehaviour
     {
@@ -30,10 +29,13 @@ namespace TDTS.UI
         private static bool logoDropped; // the logo bounces in on first load only
 
         private Transform canvas;
-        private RectTransform logo;
-        private RectTransform profileChip;
+        private RectTransform board, logo, profileChip;
         private GameObject newTag;
+        private Vector2 logoHome;
         private float logoStart;
+
+        private static readonly Color Ink = Board.Hex("#13191D");
+        private static readonly Color Slate = Board.Hex("#2B2F33");
 
         private void Start()
         {
@@ -41,35 +43,37 @@ namespace TDTS.UI
             EnsureCameraAndEventSystem();
             canvas = PlainCanvas(transform);
             MenuBackground background = MenuBackground.Create(canvas);
-            Puppet.Create(background.Foreground, new Vector2(0.945f, 0.105f), 1, 300f);
+            board = background.BoardRect;
+
+            // 01-8: the puppet stands by the hatch (board box 1170,452, 94 x 140)
+            Puppet.Create(background.Foreground, new Vector2((1170f + 47f) / 1280f, 1f - 592f / 720f), 1, 140f * Board.S);
+
             BuildLogo();
             BuildButtons();
             BuildProfileChip();
-            BuildFooter();
+            Board.Text(board, "Footer", $"v{Application.version} · Vartcade Studio", 856f, 693f, 400f, 14f, 11f, Board.Hex("#8A8178"),
+                align: TextAlignmentOptions.TopRight);
             logoStart = Time.unscaledTime;
         }
 
-        // Logo drops in with a small bounce, first load only
+        // The logo drops in with a small bounce, first load only
         private void Update()
         {
             if (logo == null || logoDropped) return;
             float t = (Time.unscaledTime - logoStart) / 0.7f;
             if (t >= 1f)
             {
-                logo.anchoredPosition = Vector2.zero;
+                logo.anchoredPosition = logoHome;
                 logoDropped = true;
                 return;
             }
             float bounce = 1f - Mathf.Pow(1f - t, 3f) * Mathf.Cos(t * Mathf.PI * 2.5f);
-            logo.anchoredPosition = new Vector2(0f, Mathf.LerpUnclamped(160f, 0f, bounce));
+            logo.anchoredPosition = logoHome + new Vector2(0f, Mathf.LerpUnclamped(160f, 0f, bounce));
         }
 
         public void OnPlayOnlinePressed() => SceneManager.LoadScene(lobbySceneName);
-
         public void OnPlayBotsPressed() => SceneManager.LoadScene(gameSceneName);
-
-        // Kept for the old scene buttons
-        public void OnPlayPressed() => OnPlayOnlinePressed();
+        public void OnPlayPressed() => OnPlayOnlinePressed(); // kept for the old scene buttons
 
         public void OnTutorialPressed()
         {
@@ -81,12 +85,9 @@ namespace TDTS.UI
         }
 
         public void OnHowToPlayPressed() => MenuScreens.HowToPlay(canvas);
-
         public void OnCardsPressed() => SceneManager.LoadScene(cardGallerySceneName);
-
         public void OnSettingsPressed() => MenuScreens.Settings(canvas);
-
-        public void OnProfilePressed() => MenuScreens.Profile(canvas, BuildProfileChip); // a reset shows straight away
+        public void OnProfilePressed() => MenuScreens.Profile(canvas, BuildProfileChip);
 
         public void OnQuitPressed()
         {
@@ -99,8 +100,7 @@ namespace TDTS.UI
 
         public void ClosePanel(GameObject panel)
         {
-            if (panel != null)
-                panel.SetActive(false);
+            if (panel != null) panel.SetActive(false);
         }
 
         // ---------- Building ----------
@@ -123,154 +123,115 @@ namespace TDTS.UI
             return go.transform;
         }
 
-        // 01-3: TEN DAYS in cream, TO SUNDOWN in gold, hard charcoal shadow, then the tagline
+        // 01-3: left 80, top 70. TEN DAYS 96px/0.88 cream, letter-spacing 2, shadow 4 4; TO SUNDOWN 52px gold,
+        // letter-spacing 4, shadow 3 3; tagline Special Elite 18px cream at 85%, 10px below
         private void BuildLogo()
         {
-            var holder = NewRect("LogoArea", canvas, new Vector2(0f, 1f), new Vector2(0.6f, 1f), new Vector2(120f, -440f), new Vector2(0f, -120f));
-            logo = NewRect("Logo", holder, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            if (logoDropped) logo.anchoredPosition = Vector2.zero;
-
-            var title = SundownFonts.UseTitle(NewText("Title", logo, 150, FontStyles.Normal, TextAlignmentOptions.TopLeft,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero));
-            title.text = $"TEN DAYS\n<color={UITheme.GoldHex}><size=82%>TO SUNDOWN</size></color>";
-            title.color = UITheme.Cream;
-            title.lineSpacing = -48f;
-            var shadow = title.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = UITheme.Charcoal;
-            shadow.effectDistance = new Vector2(6f, -6f);
-
-            var tagline = NewText("Tagline", logo, 32, FontStyles.Italic, TextAlignmentOptions.TopLeft,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, -60f), new Vector2(0f, 0f));
-            tagline.text = "The bunker has room for two. Make sure one of them is you.";
-            tagline.color = UITheme.Cream;
-            tagline.characterSpacing = 2f;
+            logo = Board.Rect(board, "Logo", 80f, 70f, 800f, 180f);
+            logoHome = logo.anchoredPosition;
+            if (!logoDropped) logo.anchoredPosition = logoHome + new Vector2(0f, 160f);
+            Board.Text(logo, "TenDays", "TEN DAYS", 0f, -8f, 800f, 96f, 96f, UITheme.Cream, BoardFont.Title, letterSpacing: 2f, shadow: new Vector2(4f, 4f));
+            Board.Text(logo, "ToSundown", "TO SUNDOWN", 0f, 84.5f, 800f, 52f, 52f, UITheme.Gold, BoardFont.Title, letterSpacing: 4f, shadow: new Vector2(3f, 3f));
+            Board.Text(logo, "Tagline", "The bunker has room for two. Make sure one of them is you.", 0f, 146.5f, 800f, 22f, 18f,
+                UITheme.WithAlpha(UITheme.Cream, 0.85f), BoardFont.Flavor);
         }
 
-        // 01-4 to 01-7: the buttons sit in the left half so thumbs reach them on phones
+        // 01-4 to 01-7: column at 80,300, 330 wide, gap 12. Buttons: Anton uppercase, letter-spacing 1,
+        // 3px charcoal border, radius 6, hard shadow 0 4px 0 charcoal.
         private void BuildButtons()
         {
-            const float left = 120f, width = 492f;
-            float y = -510f;
-
-            RectTransform Slot(float height)
+            float top = 300f;
+            Button Next(string text, float height, Color fill, Color ink, float size, float padLeft, UnityEngine.Events.UnityAction action)
             {
-                var slot = NewRect("Slot", canvas, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(left, y - height), new Vector2(left + width, y));
-                y -= height + 24f;
-                return slot;
+                Button b = PosterButton(board, text, 80f, top, 330f, height, fill, ink, size, padLeft, action);
+                top += height + 12f;
+                return b;
             }
 
-            Chunky(Slot(92f), "PLAY ONLINE", UITheme.Brick, UITheme.Cream, 46, OnPlayOnlinePressed);
-            Chunky(Slot(80f), "PLAY VS BOTS", UITheme.Cream, UITheme.Charcoal, 38, OnPlayBotsPressed);
-            Button tutorial = Chunky(Slot(80f), "TUTORIAL", UITheme.Gold, UITheme.Charcoal, 38, OnTutorialPressed);
+            Next("PLAY ONLINE", 64f, UITheme.Brick, UITheme.Cream, 30f, 22f, OnPlayOnlinePressed);
+            Next("PLAY VS BOTS", 52f, UITheme.Cream, Ink, 22f, 18f, OnPlayBotsPressed);
+            Button tutorial = Next("TUTORIAL", 52f, UITheme.Gold, Ink, 22f, 18f, OnTutorialPressed);
 
-            // NEW tag until the tutorial has been opened once
-            var tag = NewRect("New", tutorial.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-122f, -20f), new Vector2(-28f, 20f));
-            Rounded(tag.gameObject.AddComponent<Image>(), UITheme.Charcoal, 6).raycastTarget = false;
-            var tagText = SundownFonts.UseTitle(NewText("Label", tag, 22, FontStyles.Normal, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero));
-            tagText.text = "NEW";
-            tagText.color = UITheme.Gold;
-            tagText.characterSpacing = 8f;
+            // NEW tag: Roboto bold 11, charcoal pill, gold text, padding 4 8, radius 4, at the right padding edge
+            var tag = Board.Box(tutorial.transform, "New", 330f - 6f - 18f - 44f, 15.5f, 44f, 19f, Ink, 4f);
+            Board.Text(tag, "Label", "NEW", 0f, 3f, 44f, 13f, 11f, UITheme.Gold, bold: true, align: TextAlignmentOptions.Top);
             newTag = tag.gameObject;
             newTag.SetActive(PlayerPrefs.GetInt(TutorialSeenKey, 0) == 0);
 
-            // Secondary row: Cards, Profile, Settings
-            RectTransform row = Slot(68f);
-            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 18f;
-            layout.childControlWidth = layout.childControlHeight = true;
-            layout.childForceExpandWidth = layout.childForceExpandHeight = true;
-            foreach ((string text, UnityEngine.Events.UnityAction action) in new (string, UnityEngine.Events.UnityAction)[]
-                     {
-                         ("CARDS", OnCardsPressed), ("PROFILE", OnProfilePressed), ("SETTINGS", OnSettingsPressed),
-                     })
-            {
-                var cell = NewRect(text, row, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                Chunky(cell, text, UITheme.Charcoal, UITheme.Cream, 28, action);
-            }
+            // Secondary row: three flex buttons, gap 10, #2B2F33, 17px, padding 10
+            float w = (330f - 20f) / 3f;
+            PosterButton(board, "CARDS", 80f, top, w, 43f, Slate, UITheme.Cream, 17f, -1f, OnCardsPressed);
+            PosterButton(board, "PROFILE", 80f + w + 10f, top, w, 43f, Slate, UITheme.Cream, 17f, -1f, OnProfilePressed);
+            PosterButton(board, "SETTINGS", 80f + 2f * (w + 10f), top, w, 43f, Slate, UITheme.Cream, 17f, -1f, OnSettingsPressed);
+            top += 43f + 12f;
 
-            // Quit only on PC builds
+            // Quit (PC only): transparent, #B9AFA3 text, #555 border, no shadow, 16px, 120 wide
             if (!Application.isMobilePlatform)
-            {
-                RectTransform quitSlot = Slot(58f);
-                quitSlot.offsetMax = new Vector2(left + 180f, quitSlot.offsetMax.y);
-                Button quit = Chunky(quitSlot, "QUIT", new Color(0f, 0f, 0f, 0.25f), UITheme.Cream, 26, OnQuitPressed, shadowed: false);
-                var outline = quit.gameObject.AddComponent<Outline>();
-                outline.effectColor = UITheme.WithAlpha(UITheme.Cream, 0.5f);
-                outline.effectDistance = new Vector2(2f, -2f);
-            }
+                PosterButton(board, "QUIT", 80f, top, 120f, 38f, Board.Hex("#120D0E"), Board.Hex("#B9AFA3"), 16f, -1f, OnQuitPressed,
+                    border: Board.Hex("#555555"), shadow: false);
         }
 
-        /// <summary>A flat poster button: Anton label, a hard charcoal shadow under it, hover tilt and press-down.</summary>
-        private static Button Chunky(RectTransform slot, string text, Color fill, Color textColor, float size,
-            UnityEngine.Events.UnityAction onClick, bool shadowed = true)
+        /// <summary>
+        /// A board button: border, fill, hard shadow, Anton label (left-padded, or centred when padLeft &lt; 0),
+        /// hover tilt and press-down.
+        /// </summary>
+        private static Button PosterButton(Transform parent, string text, float left, float top, float width, float height,
+            Color fill, Color ink, float size, float padLeft, UnityEngine.Events.UnityAction onClick, Color? border = null, bool shadow = true)
         {
-            if (shadowed)
-            {
-                var shadow = NewRect("Shadow", slot, Vector2.zero, Vector2.one, new Vector2(0f, -6f), new Vector2(0f, -6f));
-                Rounded(shadow.gameObject.AddComponent<Image>(), UITheme.WithAlpha(UITheme.Charcoal, 0.9f), 8).raycastTarget = false;
-            }
+            RectTransform face = Board.Box(parent, text, left, top, width, height, fill, 6f, border ?? Ink, 3f,
+                shadow: shadow ? new Vector2(0f, 4f) : (Vector2?)null);
 
-            var face = NewRect(text, slot, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Image background = Rounded(face.gameObject.AddComponent<Image>(), Color.white, 8);
+            // Centre the pivot so hover tilts and scales from the middle
+            face.pivot = new Vector2(0.5f, 0.5f);
+            face.anchoredPosition += new Vector2(width / 2f * Board.S, -height / 2f * Board.S);
+
+            Image hit = face.GetComponent<Image>() ?? face.gameObject.AddComponent<Image>();
+            if (hit.sprite == null && hit.color.a <= 0f) hit.color = new Color(0f, 0f, 0f, 0f);
+            hit.raycastTarget = true;
             var button = face.gameObject.AddComponent<Button>();
-            button.targetGraphic = background;
-            ColorBlock colors = Tints(fill);
-            colors.highlightedColor = fill; // the tilt and scale show hover; keep the colour true
-            button.colors = colors;
+            button.transition = Selectable.Transition.None;
+            button.targetGraphic = hit;
             button.onClick.AddListener(onClick);
             face.gameObject.AddComponent<MenuButtonFx>();
 
-            var label = SundownFonts.UseTitle(NewText("Label", face, size, FontStyles.Normal, TextAlignmentOptions.Left,
-                Vector2.zero, Vector2.one, new Vector2(30f, 0f), new Vector2(-20f, 0f)));
-            if (slot.rect.width < 200f || text.Length <= 8 && size <= 30) label.alignment = TextAlignmentOptions.Center;
-            label.text = text;
-            label.color = textColor;
-            label.characterSpacing = 4f;
-            label.textWrappingMode = TextWrappingModes.NoWrap; // "SETTINGS" stays on one line
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 16f;
-            label.fontSizeMax = size;
+            bool centred = padLeft < 0f;
+            var label = Board.Text(face, "Label", text, centred ? 0f : padLeft, 0f, centred ? width : width - padLeft, height, size, ink, BoardFont.Title,
+                letterSpacing: 1f, align: centred ? TextAlignmentOptions.Center : TextAlignmentOptions.Left);
             return button;
         }
 
-        // 01-9: name, wins and streak; tap to open the profile
+        // 01-9: right 24, top 20; padding 8 14 8 8; rgba(19,25,29,.85); radius 30; 2px #4A4A4A border;
+        // 36px teal avatar with a cream ring; name bold 13 cream; stats 11 #B9AFA3
         private void BuildProfileChip()
         {
             if (profileChip != null) Destroy(profileChip.gameObject);
             PlayerProfile profile = PlayerProfile.Current;
             string name = MenuScreens.ProfileName;
+            string stats = profile.gamesPlayed == 0 ? "View profile" : $"{profile.wins} wins · streak {profile.currentStreak}";
 
-            profileChip = NewRect("ProfileChip", canvas, Vector2.one, Vector2.one, new Vector2(-470f, -150f), new Vector2(-60f, -60f));
-            Image background = Rounded(profileChip.gameObject.AddComponent<Image>(), Color.white, 45);
+            // Width from the longer of the two lines, like the HTML's flex box
+            float textWidth = Mathf.Max(Measure(name, 13f, true), Measure(stats, 11f, false));
+            float width = 2f + 8f + 36f + 10f + textWidth + 14f + 2f;
+            float left = 1280f - 24f - width;
+            // rgba(19,25,29,.85) over the night sky comes out as #12171C
+            profileChip = Board.Box(board, "ProfileChip", left, 20f, width, 56f, Board.Hex("#12171C"), 30f, Board.Hex("#4A4A4A"), 2f);
+            Image hit = profileChip.GetComponent<Image>();
+            hit.raycastTarget = true;
             var button = profileChip.gameObject.AddComponent<Button>();
-            button.targetGraphic = background;
-            button.colors = Tints(UITheme.WithAlpha(UITheme.Charcoal, 0.85f));
+            button.transition = Selectable.Transition.None;
             button.onClick.AddListener(OnProfilePressed);
-            var edge = profileChip.gameObject.AddComponent<Outline>();
-            edge.effectColor = UITheme.WithAlpha(UITheme.Cream, 0.18f);
 
-            RectTransform avatar = MenuScreens.Avatar(profileChip, name, 62f);
-            avatar.anchorMin = avatar.anchorMax = new Vector2(0f, 0.5f);
-            avatar.anchoredPosition = new Vector2(16f + 31f, 0f);
-
-            var title = NewText("Name", profileChip, 28, FontStyles.Bold, TextAlignmentOptions.BottomLeft,
-                new Vector2(0f, 0.5f), Vector2.one, new Vector2(94f, 0f), new Vector2(-20f, -6f));
-            title.text = name;
-            title.color = UITheme.Cream;
-
-            var stats = NewText("Stats", profileChip, 20, FontStyles.Normal, TextAlignmentOptions.TopLeft,
-                Vector2.zero, new Vector2(1f, 0.5f), new Vector2(94f, 6f), new Vector2(-20f, -2f));
-            stats.text = profile.gamesPlayed == 0 ? "View profile" : $"{profile.wins} wins  ·  streak {profile.currentStreak}";
-            stats.color = UITheme.WithAlpha(UITheme.Cream, 0.7f);
+            Board.Ellipse(profileChip, "Avatar", 10f, 10f, 36f, 36f, UITheme.Teal, UITheme.Cream, 2f);
+            Board.Text(profileChip, "Name", name, 56f, 15f, textWidth + 4f, 15f, 13f, UITheme.Cream, bold: true);
+            Board.Text(profileChip, "Stats", stats, 56f, 32f, textWidth + 4f, 13f, 11f, Board.Hex("#B9AFA3"));
         }
 
-        private void BuildFooter()
+        private float Measure(string text, float size, bool bold)
         {
-            var footer = NewText("Footer", canvas, 20, FontStyles.Normal, TextAlignmentOptions.BottomRight,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-500f, 24f), new Vector2(-36f, 60f));
-            footer.text = $"v{Application.version}  ·  Vartcade Studio";
-            footer.color = UITheme.WithAlpha(UITheme.Cream, 0.45f);
+            var probe = Board.Text(board, "Measure", text, 0f, 0f, 400f, 20f, size, Color.clear, bold: bold);
+            float width = probe.GetPreferredValues(text).x / Board.S;
+            Destroy(probe.gameObject);
+            return width;
         }
     }
 }

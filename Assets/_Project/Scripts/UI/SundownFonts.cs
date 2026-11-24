@@ -19,6 +19,18 @@ namespace TDTS.UI
         public static TMP_FontAsset Body => body != null ? body : body = Build("Fonts/Roboto-Regular", "Fonts/Roboto-Bold");
         public static TMP_FontAsset Title => title != null ? title : title = Build("Fonts/Anton", null);
 
+        // Special Elite (Apache 2.0): typewriter face for flavour text only (wireframes v0.1)
+        private static TMP_FontAsset flavor;
+        public static TMP_FontAsset Flavor => flavor != null ? flavor : flavor = Build("Fonts/SpecialElite-Regular", null);
+
+        /// <summary>Puts flavour text (taglines, the night log, lobby lines) on the typewriter font.</summary>
+        public static TextMeshProUGUI UseFlavor(TextMeshProUGUI label)
+        {
+            if (Flavor != null) label.font = Flavor;
+            label.fontStyle &= ~(FontStyles.Bold | FontStyles.Italic);
+            return label;
+        }
+
         /// <summary>Puts a label made in code on the body font.</summary>
         public static TextMeshProUGUI Use(TextMeshProUGUI label)
         {
