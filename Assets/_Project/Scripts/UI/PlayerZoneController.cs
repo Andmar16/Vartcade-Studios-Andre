@@ -141,6 +141,8 @@ namespace TDTS.UI
 
         private RectTransform boardSpot;
         private string boardSpotShown = "";
+        private int spotCount = -1;
+        private bool spotActive;
 
         /// <summary>
         /// Board 03: tag at (16,4) inside this zone (padding 3 10, radius 4, charcoal, bold 12; orange on
@@ -155,6 +157,11 @@ namespace TDTS.UI
 
             if (boardSpot != null) Destroy(boardSpot.gameObject);
             boardSpot = Board.Rect(transform, "BoardSpot", 0f, 0f, 200f, 104f);
+            // Their pile of cards bounces when it grows or shrinks; their turn starting pops the tag
+            bool changed = spotCount >= 0 && hand.Count != spotCount, turnStarts = active && !spotActive && spotCount >= 0;
+            spotCount = hand.Count;
+            spotActive = active;
+            if (changed || turnStarts) Motion.Punch(Motion.Centre(boardSpot), changed ? 0.16f : 0.1f, 0.45f);
             boardSpot.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false; // taps go to the zone
 
             int n = hand.Count;

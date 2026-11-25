@@ -79,6 +79,7 @@ namespace TDTS.UI
         /// </summary>
         private IEnumerator BlurBehind(RawImage target)
         {
+            RectTransform mine = overlay;
             var group = overlay.GetComponent<CanvasGroup>() ?? overlay.gameObject.AddComponent<CanvasGroup>();
             group.alpha = 0f;
             yield return new WaitForEndOfFrame();
@@ -102,9 +103,16 @@ namespace TDTS.UI
             r.SetParent(overlay.parent, false);
             r.SetSiblingIndex(overlay.GetSiblingIndex());
             r.offsetMin = r.offsetMax = Vector2.zero;
-            target.color = Color.white;
+            target.color = new Color(1f, 1f, 1f, 0f);
             target.gameObject.AddComponent<DestroyWith>().owner = overlay.gameObject;
-            group.alpha = 1f;
+            // The blur and the view fade in together; the view settles from a touch bigger
+            Motion.Run(0.25f, t =>
+            {
+                float e = Motion.OutCubic(t);
+                if (target != null) target.color = new Color(1f, 1f, 1f, e);
+                group.alpha = e;
+                mine.localScale = Vector3.one * Mathf.Lerp(1.04f, 1f, e);
+            }, mine);
         }
 
         private class DestroyWith : MonoBehaviour
@@ -136,6 +144,7 @@ namespace TDTS.UI
             for (int i = 0; i < view.Players.Count; i++) if (view.Players[i] == target) seat = i + 1;
             bool big = seat % 2 == 1;
             Puppet p = Puppet.Create(o, new Vector2(250f / 1280f, 1f - 520f / 720f), seat, (big ? 148f : 140f) * 2f * Board.S, big);
+            Motion.SlideIn((RectTransform)p.transform, 0.4f, 0.05f, -60f);
             p.EyesClosed = view.EyesClosed && !flashlight;
             RectTransform tag = Board.Box(o, "Name", 150f, 528f, 200f, 30f, UITheme.Charcoal, 4f);
             Board.Text(tag, "Label", target == view.LocalPlayer ? "Your hand" : target.playerName, 0f, 0f, 200f, 30f, 16f, UITheme.Cream, bold: true,
@@ -158,6 +167,7 @@ namespace TDTS.UI
             {
                 RectTransform card = CardFace.Front(o, cards[i], 420f + i * step, 190f, 112f, 158f);
                 card.localEulerAngles = new Vector3(0f, 0f, Tilt(i, n));
+                Motion.DropIn(card, 0.45f, 0.08f + i * 0.06f, 50f); // the cards are dealt out one by one
                 if (flashlight)
                 {
                     var face = (RectTransform)card;
@@ -189,7 +199,9 @@ namespace TDTS.UI
             {
                 // The card you're giving, under their name
                 Board.Text(o, "YouGive", "YOU GIVE", 420f, 380f, 140f, 14f, 11f, UITheme.Gold, bold: true, letterSpacing: 1f);
-                CardFace.Front(o, view.LocalPlayer.hand[swapIndex], 420f, 400f, 96f, 134f, true).localEulerAngles = new Vector3(0f, 0f, 3f);
+                RectTransform give = CardFace.Front(o, view.LocalPlayer.hand[swapIndex], 420f, 400f, 96f, 134f, true);
+                give.localEulerAngles = new Vector3(0f, 0f, 3f);
+                Motion.SlideIn(give, 0.35f, 0.2f, -40f);
             }
             Board.Poster(o, swap ? "CANCEL" : "CLOSE", 1280f - 40f - 130f, 620f, 130f, 48f, Board.Hex("#2B2F33"), UITheme.Cream, 20f, -1f, Close);
         }
@@ -213,6 +225,7 @@ namespace TDTS.UI
 
         private int tradeMine = -1, tradeWanted = -1;
         private PlayerData tradeWith;
+        private bool tradeFirstDraw;
 
         /// <summary>You dropped your card on them: pick the card of theirs you want, then confirm.</summary>
         public void OpenTradePicker(int myIndex, PlayerData target)
@@ -222,7 +235,9 @@ namespace TDTS.UI
             tradeMine = myIndex;
             tradeWith = target;
             tradeWanted = -1;
+            tradeFirstDraw = true;
             DrawTradePicker();
+            tradeFirstDraw = false;
         }
 
         private void DrawTradePicker()
@@ -237,6 +252,7 @@ namespace TDTS.UI
             Board.Text(o, "YouGive", "YOU GIVE", 120f, 186f, 140f, 14f, 11f, UITheme.Gold, bold: true, letterSpacing: 1f, align: TextAlignmentOptions.Top);
             RectTransform give = CardFace.Front(o, mine, 124f, 208f, 132f, 186f, true);
             give.localEulerAngles = new Vector3(0f, 0f, 3f);
+            if (tradeFirstDraw) Motion.SlideIn(give, 0.35f, 0.05f, -40f);
             Board.Text(o, "Arrow", "→", 270f, 270f, 60f, 60f, 48f, UITheme.Gold, bold: true, align: TextAlignmentOptions.Center);
 
             var theirs = tradeWith.hand;
@@ -248,6 +264,7 @@ namespace TDTS.UI
                 int pick = i;
                 RectTransform card = CardFace.Front(o, theirs[i], 350f + i * step, 208f, 124f, 174f, i == tradeWanted);
                 card.localEulerAngles = new Vector3(0f, 0f, Tilt(i, n));
+                if (tradeFirstDraw) Motion.DropIn(card, 0.45f, 0.1f + i * 0.06f, 50f);
                 Image hit = card.gameObject.AddComponent<Image>();
                 hit.color = new Color(0f, 0f, 0f, 0f);
                 card.gameObject.AddComponent<Button>().onClick.AddListener(() => { tradeWanted = pick; DrawTradePicker(); });
@@ -299,7 +316,9 @@ namespace TDTS.UI
             offerPopup.pivot = new Vector2(0.5f, 0.5f);
             offerPopup.anchoredPosition = Vector2.zero;
             offerPopup.SetAsLastSibling();
-            Board.Rect(offerPopup, "Shade", -400f, -200f, 2080f, 1120f).gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.55f);
+            var offerShade = Board.Rect(offerPopup, "Shade", -400f, -200f, 2080f, 1120f).gameObject;
+            offerShade.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.55f);
+            Motion.FadeIn(offerShade.AddComponent<CanvasGroup>(), 0.2f);
 
             RectTransform card = Board.Box(offerPopup, "Card", 256f, 144f, 768f, 432f, UITheme.Cream, 12f, UITheme.Charcoal, 4f, shadow: new Vector2(0f, 8f));
             string from = view.ActivePlayer != null ? view.ActivePlayer.playerName : "Someone";
@@ -307,6 +326,7 @@ namespace TDTS.UI
             Board.Text(card, "Title", $"{from.ToUpperInvariant()} WANTS TO TRADE", 30f, 44f, 600f, 44f, 38f, UITheme.Charcoal, BoardFont.Title, letterSpacing: 1f);
             var timer = Board.Text(card, "Timer", "", 640f, 30f, 100f, 30f, 22f, UITheme.Brick, bold: true, align: TextAlignmentOptions.TopRight);
             card.gameObject.AddComponent<TimerTag>().label = timer;
+            Motion.PopIn(Motion.Centre(card), 0.45f, 0.05f, 0.55f); // the offer bursts onto the screen
 
             CardData theirs = GameManager.Instance?.PendingTrade?.card;
             var hand = view.LocalPlayer.hand;
@@ -364,6 +384,8 @@ namespace TDTS.UI
                 skipLabel.alpha = 1f;
                 skipFill.rectTransform.sizeDelta = new Vector2(256f * Board.S * left / GameManager.NightPauseSeconds, 34f * Board.S);
                 skipFill.color = UITheme.TealDark;
+                float pulse = Motion.Pulse(5f, 0.05f);
+                skipButton.localScale = new Vector3(pulse, pulse, 1f); // breathes while it waits for you
                 if (Keyboard.current != null && (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame))
                     SkipPause();
             }
@@ -371,6 +393,7 @@ namespace TDTS.UI
             {
                 skipLabel.text = "END TURN  ·  PRESS ENTER";
                 skipLabel.alpha = 0.4f;
+                skipButton.localScale = Vector3.one;
                 skipFill.color = new Color(0f, 0f, 0f, 0f);
             }
         }

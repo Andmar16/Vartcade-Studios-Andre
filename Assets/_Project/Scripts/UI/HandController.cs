@@ -243,10 +243,10 @@ namespace TDTS.UI
                 rect.sizeDelta = new Vector2(104f * Board.S, 146f * Board.S);
                 float fromMiddle = i - (count - 1) / 2f;
                 bool up = !waiting && (i == picked || i == asked || i == peekIndex);
-                rect.anchoredPosition = new Vector2(start + i * step, ((waiting ? -100f : -84f) + (up ? 34f : 0f)) * Board.S);
-                // Every card leans, never two the same way (flat cards look stiff)
-                rect.localEulerAngles = new Vector3(0f, 0f, TableInput.Tilt(i, count) * (waiting ? 1.7f : 2f));
-                rect.localScale = new Vector3(scale, scale, 1f);
+                // Every card leans, never two the same way (flat cards look stiff). The card glides there.
+                CardMotion.On(rect.gameObject).SetTarget(
+                    new Vector2(start + i * step, ((waiting ? -100f : -84f) + (up ? 34f : 0f)) * Board.S),
+                    TableInput.Tilt(i, count) * (waiting ? 1.7f : 2f), scale);
                 HoverGlow glow = rect.GetComponent<HoverGlow>();
                 if (glow != null) glow.SetLayoutScale(scale);
                 rect.SetSiblingIndex(i);
@@ -290,18 +290,132 @@ namespace TDTS.UI
 
         private void Peek(int index)
         {
+            bool showing = peekIndex >= 0;
             CancelPeek();
-            peekIndex = index;
-            Refresh();
-            peekRoutine = StartCoroutine(PeekRoutine());
+            if (showing) Refresh();
+            // The card turns over to show its back, and turns back again after peekSeconds
+            FlipSlot(index, () =>
+            {
+                if (GameView.Current?.LocalPlayer == null || index >= GameView.Current.LocalPlayer.hand.Count) return;
+                peekIndex = index;
+                Refresh();
+                peekRoutine = StartCoroutine(PeekRoutine());
+            });
         }
 
         private IEnumerator PeekRoutine()
         {
             yield return new WaitForSeconds(peekSeconds);
-            peekIndex = -1;
             peekRoutine = null;
-            Refresh();
+            int was = peekIndex;
+            FlipSlot(was, () =>
+            {
+                if (peekIndex != was || peekRoutine != null) return; // another peek took over
+                peekIndex = -1;
+                Refresh();
+            });
+        }
+
+        private void FlipSlot(int index, System.Action atMiddle)
+        {
+            CardMotion m = TableRoom.Current != null && index >= 0 && index < cards.Count ? cards[index].root.GetComponent<CardMotion>() : null;
+            if (m == null || !cards[index].root.activeInHierarchy) atMiddle();
+            else m.Flip(atMiddle);
+        }
+
+        // ---------- Cards coming and going (room layout) ----------
+
+        private readonly List<CardData> shownHand = new List<CardData>();
+        private readonly HashSet<CardData> usedShown = new HashSet<CardData>();
+        private Dictionary<CardData, (Vector3 pos, float rot)> restPlaces = new Dictionary<CardData, (Vector3, float)>();
+        private readonly Dictionary<CardData, PlayerData> lastOwners = new Dictionary<CardData, PlayerData>();
+        private Transform drawPile;
+
+        /// <summary>
+        /// Compares the hand with the one on screen: cards that left fly to whoever has them now (or the
+        /// table), cards that moved slide from their old place, new cards fly in from the deck or the
+        /// player they came from. Online the cards are rebuilt on every update, so when nothing matches
+        /// up it only deals in the extra cards at the end.
+        /// </summary>
+        private void AnimateHandChanges(List<CardData> hand)
+        {
+            IGameView view = GameView.Current;
+            Canvas canvas = GetComponentInParent<Canvas>();
+            Transform root = canvas != null ? canvas.rootCanvas.transform : transform;
+            int fresh = 0;
+            foreach (CardData c in hand) if (!shownHand.Contains(c)) fresh++;
+            bool sameCards = shownHand.Count == 0 || fresh <= Mathf.Max(0, hand.Count - shownHand.Count) + 1;
+            // The flying copy matches the hand's size on screen
+            float size = cards.Count > 0 ? cards[0].root.transform.lossyScale.x / Mathf.Max(0.0001f, root.lossyScale.x) : 1f;
+
+            if (sameCards)
+                foreach (CardData old in shownHand)
+                    if (!hand.Contains(old) && restPlaces.TryGetValue(old, out var from))
+                        Motion.FlyCard(root, old, from.pos, DestinationOf(old, view, root), size, size * 0.4f);
+
+            for (int i = 0; i < hand.Count && i < cards.Count; i++)
+            {
+                CardData c = hand[i];
+                if (i < shownHand.Count && shownHand[i] == c) continue;
+                CardMotion m = CardMotion.On(cards[i].root);
+                if (sameCards && restPlaces.TryGetValue(c, out var was)) m.StartFrom(was.pos, was.rot);
+                else if (sameCards || i >= shownHand.Count) m.StartFrom(SourceOf(c, view, root), Random.Range(-25f, 25f), 0.45f);
+            }
+
+            // A Morning card just played jumps as its USED stamp lands
+            for (int i = 0; i < hand.Count && i < cards.Count; i++)
+                if (hand[i].frontUsed && !usedShown.Contains(hand[i]))
+                {
+                    usedShown.Add(hand[i]);
+                    if (shownHand.Contains(hand[i])) CardMotion.On(cards[i].root).Bump();
+                }
+
+            shownHand.Clear();
+            shownHand.AddRange(hand);
+            lastOwners.Clear();
+            foreach (PlayerData p in view.Players)
+                if (p != view.LocalPlayer)
+                    foreach (CardData c in p.hand) lastOwners[c] = p;
+        }
+
+        private void LateUpdate()
+        {
+            if (TableRoom.Current == null || GameView.Current?.LocalPlayer == null) return;
+            var hand = GameView.Current.LocalPlayer.hand;
+            var places = new Dictionary<CardData, (Vector3, float)>();
+            for (int i = 0; i < hand.Count && i < cards.Count; i++)
+            {
+                CardMotion m = cards[i].root.GetComponent<CardMotion>();
+                if (m != null && cards[i].root.activeInHierarchy) places[hand[i]] = (m.RestWorld, m.RestRotation);
+            }
+            restPlaces = places;
+        }
+
+        private static Vector3 ZoneCentre(PlayerData p)
+        {
+            foreach (PlayerZoneController zone in FindObjectsByType<PlayerZoneController>(FindObjectsSortMode.None))
+                if (zone.Player == p)
+                {
+                    var r = (RectTransform)zone.transform;
+                    return r.TransformPoint(r.rect.center);
+                }
+            return Vector3.zero;
+        }
+
+        private Vector3 DestinationOf(CardData card, IGameView view, Transform root)
+        {
+            foreach (PlayerData p in view.Players)
+                if (p != view.LocalPlayer && p.hand.Contains(card)) return ZoneCentre(p);
+            if (view.HasPendingTrade && view.TradeTo != null && view.TradeTo != view.LocalPlayer) return ZoneCentre(view.TradeTo);
+            return root.position; // played or thrown away: onto the table
+        }
+
+        private Vector3 SourceOf(CardData card, IGameView view, Transform root)
+        {
+            if (lastOwners.TryGetValue(card, out PlayerData from)) return ZoneCentre(from);
+            if (drawPile == null) drawPile = GameObject.Find("DrawPile")?.transform;
+            if (view.CurrentState == GameState.DayPhase && drawPile != null) return drawPile.position;
+            return root.position;
         }
 
         private void CancelPeek()
@@ -417,6 +531,7 @@ namespace TDTS.UI
 
             LayOutCards(count);
             MatchNameSizes();
+            if (TableRoom.Current != null && me != null) AnimateHandChanges(me.hand);
         }
 
         /// <summary>

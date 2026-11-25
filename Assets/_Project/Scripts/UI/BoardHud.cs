@@ -276,6 +276,9 @@ namespace TDTS.UI
         private RectTransform calendarDays;
         private TextMeshProUGUI calendarTitle, calendarTag;
         private Image calendarTagBg;
+        private RectTransform calendarPage;
+        private int calendarDayShown;
+        private bool calendarNightShown;
 
         /// <summary>
         /// A small white page with a red binder band and rings, the days 1 to 10 in a 5 x 2 grid. Days that
@@ -288,6 +291,7 @@ namespace TDTS.UI
             page.pivot = new Vector2(0.5f, 0.5f);
             page.anchoredPosition += new Vector2(75f * Board.S, -62f * Board.S);
             page.localEulerAngles = new Vector3(0f, 0f, 2f);
+            calendarPage = page;
             var shadow = Board.Rect(page, "Shadow", -10f, -4f, 170f, 140f).gameObject.AddComponent<RawImage>();
             shadow.texture = PoolTexture();
             shadow.color = new Color(0f, 0f, 0f, 0.5f);
@@ -314,6 +318,11 @@ namespace TDTS.UI
             string key = $"{view.CurrentDay}|{view.SundownDay}|{night}|{view.CurrentDayRule}";
             if (key == hudShown) return;
             hudShown = key;
+            // A new Day: the day that just ended gets its X drawn on, then today's ring pops in
+            bool newDay = calendarDayShown > 0 && view.CurrentDay > calendarDayShown;
+            if ((calendarDayShown > 0 && night != calendarNightShown) || newDay) Motion.Punch(calendarPage, 0.12f, 0.45f);
+            calendarDayShown = view.CurrentDay;
+            calendarNightShown = night;
             calendarTitle.text = $"DAY {view.CurrentDay}";
             calendarTag.text = night ? "NIGHT" : view.CurrentDayRule == DayRule.Blackout ? "DARK" : "DAY";
             calendarTagBg.color = night ? UITheme.Teal : UITheme.Orange;
@@ -327,7 +336,11 @@ namespace TDTS.UI
                 float x = (i % 5) * cw, y = (i / 5) * ch;
                 bool cut = day > view.SundownDay, past = day < view.CurrentDay, today = day == view.CurrentDay;
                 if (cut) Board.Box(calendarDays, "Cut", x + 2f, y + 2f, cw - 4f, ch - 4f, Board.Hex("#C9C2B8"), 3f);
-                if (today) Board.Ellipse(calendarDays, "Today", x + 1f, y + 5f, cw - 2f, cw - 2f, UITheme.Gold);
+                if (today)
+                {
+                    RectTransform ring = Motion.Centre(Board.Ellipse(calendarDays, "Today", x + 1f, y + 5f, cw - 2f, cw - 2f, UITheme.Gold));
+                    if (newDay) Motion.PopIn(ring, 0.4f, 0.7f, 0.2f);
+                }
                 Board.Text(calendarDays, "Number", day.ToString(), x, y + 9f, cw, 16f, 13f, cut ? Board.Hex("#8A8178") : UITheme.Charcoal,
                     bold: true, align: TextAlignmentOptions.Top);
                 if (past)
@@ -339,6 +352,12 @@ namespace TDTS.UI
                         bar.pivot = new Vector2(0.5f, 0.5f);
                         bar.anchoredPosition += new Vector2(11f * Board.S, -1.75f * Board.S);
                         bar.localEulerAngles = new Vector3(0f, 0f, 45f * k);
+                        if (newDay && day == view.CurrentDay - 1)
+                        {
+                            // Drawn on like a marker stroke, one line then the other
+                            RectTransform stroke = bar;
+                            Motion.Run(0.18f, t => stroke.localScale = new Vector3(Motion.OutCubic(t), 1f, 1f), stroke, k < 0 ? 0.15f : 0.4f);
+                        }
                     }
                 }
             }
@@ -357,7 +376,9 @@ namespace TDTS.UI
             shade.gameObject.AddComponent<Button>().onClick.AddListener(() => Destroy(pop.gameObject));
 
             bool night = view.CurrentState == GameState.NightPhase;
+            Motion.FadeIn(shade.gameObject.AddComponent<CanvasGroup>(), 0.2f);
             RectTransform box = Board.Box(pop, "Box", 440f, 250f, 400f, 200f, Panel, 14f, night ? UITheme.Teal : UITheme.Orange, 3f);
+            Motion.PopIn(Motion.Centre(box), 0.38f, 0f, 0.7f);
             Board.Text(box, "Day", $"DAY {view.CurrentDay}", 30f, 24f, 200f, 60f, 56f, UITheme.Cream, BoardFont.Title, letterSpacing: 1f);
             Board.Text(box, "Of", $"OF {view.SundownDay}", 190f, 52f, 80f, 18f, 14f, Muted, bold: true, letterSpacing: 1f);
             RectTransform tag = Board.Box(box, "Tag", 290f, 44f, 80f, 26f, night ? UITheme.Teal : UITheme.Orange, 5f);
@@ -367,7 +388,7 @@ namespace TDTS.UI
             {
                 int day = i + 1;
                 Color fill = day > view.SundownDay ? UITheme.DarkRed : day <= view.CurrentDay ? UITheme.Gold : Panel;
-                Board.Ellipse(box, "Dot", 30f + i * 34f, 106f, 24f, 24f, fill, UITheme.Cream, 2f);
+                Motion.PopIn(Motion.Centre(Board.Ellipse(box, "Dot", 30f + i * 34f, 106f, 24f, 24f, fill, UITheme.Cream, 2f)), 0.3f, 0.12f + i * 0.04f, 0.2f);
             }
             int left = view.SundownDay - view.CurrentDay;
             Board.Text(box, "Left", left <= 0 ? "SUNDOWN TONIGHT" : left == 1 ? "SUNDOWN TOMORROW" : $"SUNDOWN IN {left} DAYS", 30f, 150f, 340f, 20f, 15f,
@@ -417,7 +438,8 @@ namespace TDTS.UI
             supplyCount = Board.Text(main, "Count", "0/3", 0f, 14f, 64f, 18f, 15f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Top);
             Image hit = main.GetComponent<Image>();
             hit.raycastTarget = true;
-            main.gameObject.AddComponent<Button>().onClick.AddListener(() => supplyKinds.gameObject.SetActive(!supplyKinds.gameObject.activeSelf));
+            main.gameObject.AddComponent<Button>().onClick.AddListener(ToggleKinds);
+            supplyMainBox = Motion.Centre(main);
             HoverGlow.Add(main.gameObject, spread: 0.3f);
 
             supplyKinds = Board.Rect(kinds, "Kinds", 72f, 0f, 160f, 34f);
@@ -425,13 +447,52 @@ namespace TDTS.UI
             foreach (SupplyKind kind in TableHud.KindNames.Keys)
             {
                 RectTransform box = Board.Box(supplyKinds, kind.ToString(), x, 0f, 34f, 34f, Board.Hex("#6B6B6B"), 6f, UITheme.Charcoal, 2f);
+                kindBoxes.Add(box);
                 supplyBoxes[kind] = box.Find("Fill").GetComponent<Image>();
                 Board.Text(box, "Mark", TableHud.KindSymbol(kind), 0f, 0f, 34f, 34f, 16f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Center);
                 box.GetComponent<Image>().raycastTarget = true;
                 HoverGlow.Add(box.gameObject, spread: 0.3f);
                 x += 40f;
             }
+            foreach (RectTransform box in kindBoxes)
+            {
+                Motion.Centre(box);
+                kindHome.Add(box.anchoredPosition);
+            }
             supplyKinds.gameObject.SetActive(false);
+        }
+
+        private readonly List<RectTransform> kindBoxes = new List<RectTransform>();
+        private readonly List<Vector2> kindHome = new List<Vector2>();
+        private RectTransform supplyMainBox;
+        private bool kindsOpen;
+        private int supplyRealShown = -1;
+
+        /// <summary>The four boxes cascade out of the main box one after another, and fold back into it.</summary>
+        private void ToggleKinds()
+        {
+            kindsOpen = !kindsOpen;
+            Motion.Punch(supplyMainBox, 0.1f, 0.25f);
+            if (kindsOpen) supplyKinds.gameObject.SetActive(true);
+            for (int i = 0; i < kindBoxes.Count; i++)
+            {
+                RectTransform box = kindBoxes[i];
+                Vector2 home = kindHome[i];
+                Vector2 tucked = new Vector2(-72f * Board.S - (home.x - kindHome[0].x), 0f) + home;
+                CanvasGroup g = box.GetComponent<CanvasGroup>() ?? box.gameObject.AddComponent<CanvasGroup>();
+                bool opening = kindsOpen, last = i == kindBoxes.Count - 1;
+                float delay = opening ? i * 0.06f : (kindBoxes.Count - 1 - i) * 0.04f;
+                Motion.Run(opening ? 0.32f : 0.2f, t =>
+                {
+                    float e = opening ? Motion.OutBack(t) : 1f - Motion.OutCubic(t);
+                    box.anchoredPosition = Vector2.LerpUnclamped(tucked, home, e);
+                    box.localScale = Vector3.one * Mathf.Lerp(0.3f, 1f, Mathf.Clamp01(e));
+                    g.alpha = Mathf.Clamp01(e * 1.5f);
+                }, box, delay, () =>
+                {
+                    if (!opening && last && !kindsOpen && supplyKinds != null) supplyKinds.gameObject.SetActive(false);
+                });
+            }
         }
 
         private void RefreshKinds()
@@ -447,6 +508,8 @@ namespace TDTS.UI
             kindsShown = summary;
             Color grey = Board.Hex("#6B6B6B"), green = Board.Hex("#3E9E4A");
             supplyMain.color = real >= SupplyGoal ? green : grey;
+            if (supplyRealShown >= 0 && real != supplyRealShown) Motion.Punch(supplyMainBox, real >= SupplyGoal && supplyRealShown < SupplyGoal ? 0.3f : 0.15f, 0.45f);
+            supplyRealShown = real;
             supplyCount.text = $"{real}/{SupplyGoal}";
             foreach (var pair in supplyBoxes)
                 pair.Value.color = known.Contains(pair.Key) ? green : grey;
@@ -514,6 +577,7 @@ namespace TDTS.UI
             float width = 12f + labelW + 8f + dotsShown * 16f + (dotsShown - 1) * 4f + 12f;
             float top = 720f - 24f - 28f; // no button column any more
             RectTransform pill = Board.Box(actionsPill, "Pill", 1280f - 24f - width, top, width, 28f, Panel, 14f);
+            Motion.Punch(Motion.Centre(pill), 0.12f, 0.35f);
             Board.Text(pill, "Label", "ACTIONS LEFT", 12f, 8f, labelW + 4f, 14f, 11f, UITheme.Cream, bold: true, letterSpacing: 1f);
             for (int i = 0; i < n; i++)
                 Board.Ellipse(pill, "Dot", 12f + labelW + 8f + i * 20f, 6f, 16f, 16f, night ? UITheme.Teal : UITheme.Gold, UITheme.Cream, 2f);

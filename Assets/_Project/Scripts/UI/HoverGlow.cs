@@ -16,7 +16,6 @@ namespace TDTS.UI
         private bool hover;
         private float grow = 1f, lift;
         private Vector3 baseScale = Vector3.one;
-        private Vector2 baseLift;
         private RectTransform rect;
 
         /// <summary>Glow forced on from code (drag targets), on top of hover.</summary>
@@ -65,22 +64,36 @@ namespace TDTS.UI
             c.a = Mathf.MoveTowards(c.a, want, Time.unscaledDeltaTime * 4f);
             glow.color = c;
 
-            if (grow > 1f && !CardDrag.Dragging)
+            if (grow > 1f)
             {
-                // Hover makes the card bigger and lifts it, on top of whatever layout placed it
+                // Hover makes the card bigger and lifts it. With a CardMotion the card reads these values
+                // itself; otherwise they go on top of whatever layout placed it.
                 float k = 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime);
-                Vector2 wantLift = hover ? new Vector2(0f, lift) : Vector2.zero;
-                rect.anchoredPosition += Vector2.Lerp(baseLift, wantLift, k) - baseLift;
-                baseLift = Vector2.Lerp(baseLift, wantLift, k);
-                float s = hover ? grow : 1f;
-                float cur = Mathf.Lerp(rect.localScale.x / Mathf.Max(0.01f, BaseScale()), s, k);
-                rect.localScale = new Vector3(BaseScale() * cur, BaseScale() * cur, 1f);
+                bool on = hover && !CardDrag.Dragging;
+                HoverAmount = Mathf.Lerp(HoverAmount, on ? 1f : 0f, k);
+                CurrentLift = new Vector2(0f, lift * HoverAmount);
+                CurrentGrow = Mathf.Lerp(1f, grow, HoverAmount);
+                if (motion == null) motion = GetComponent<CardMotion>();
+                if (motion == null)
+                {
+                    rect.anchoredPosition += CurrentLift - appliedLift;
+                    appliedLift = CurrentLift;
+                    rect.localScale = new Vector3(BaseScale() * CurrentGrow, BaseScale() * CurrentGrow, 1f);
+                }
             }
         }
 
+        private Vector2 appliedLift;
+        private CardMotion motion;
+
+        /// <summary>0 to 1: how far into its hover the card is.</summary>
+        public float HoverAmount { get; private set; }
+        public Vector2 CurrentLift { get; private set; }
+        public float CurrentGrow { get; private set; } = 1f;
+
         // The layout's own scale (the hand shrinks while you wait); hover multiplies it
         private float layoutScale = 1f;
-        public void SetLayoutScale(float s) { layoutScale = s; baseLift = Vector2.zero; }
+        public void SetLayoutScale(float s) { layoutScale = s; appliedLift = Vector2.zero; }
         private float BaseScale() => layoutScale;
     }
 }

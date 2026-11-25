@@ -342,13 +342,21 @@ namespace TDTS.UI
                 Vector2 home = rect.anchoredPosition;
                 for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / 0.3f)
                 {
-                    rows[i].alpha = t;
-                    rect.anchoredPosition = home + new Vector2(Mathf.Lerp(60f, 0f, t), 0f);
+                    rows[i].alpha = Mathf.Clamp01(t * 2f);
+                    rect.anchoredPosition = home + new Vector2(Mathf.LerpUnclamped(60f, 0f, Motion.OutBack(t)), 0f);
                     yield return null;
                 }
                 rows[i].alpha = 1f;
                 rect.anchoredPosition = home;
-                if (walkers[i] != null) walkers[i].alpha = 1f;
+                if (walkers[i] != null)
+                {
+                    walkers[i].alpha = 1f;
+                    // The puppet pops up from its feet
+                    RectTransform walker = (RectTransform)walkers[i].transform;
+                    Vector3 full = walker.localScale;
+                    Motion.Run(0.4f, t => walker.localScale = new Vector3(full.x * Mathf.LerpUnclamped(0.6f, 1f, Motion.OutBack(t)),
+                        full.y * Mathf.LerpUnclamped(0.2f, 1f, Motion.OutBack(t, 2.5f)), 1f), walker);
+                }
                 yield return new WaitForSecondsRealtime(0.7f);
             }
         }

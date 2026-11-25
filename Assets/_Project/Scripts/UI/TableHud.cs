@@ -532,7 +532,7 @@ namespace TDTS.UI
             for (float t = 0f; t < 1f && root != null; t += Time.unscaledDeltaTime / 0.35f)
             {
                 group.alpha = t;
-                note.anchoredPosition = home + new Vector2(0f, Mathf.Lerp(-120f, 0f, 1f - (1f - t) * (1f - t)));
+                note.anchoredPosition = home + new Vector2(0f, Mathf.LerpUnclamped(-120f, 0f, Motion.OutBack(t)));
                 yield return null;
             }
             if (root == null) yield break;
@@ -542,6 +542,7 @@ namespace TDTS.UI
             {
                 if (root == null) yield break;
                 line.alpha = 1f;
+                Motion.SlideIn((RectTransform)line.transform, 0.32f, 0f, -24f); // each line slides in like it's being written
                 yield return new WaitForSecondsRealtime(0.15f);
             }
             for (float left = seconds; left > 0f && root != null; left -= Time.unscaledDeltaTime)
