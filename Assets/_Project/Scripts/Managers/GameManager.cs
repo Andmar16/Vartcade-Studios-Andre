@@ -619,7 +619,9 @@ namespace TDTS.Managers
                 Tell(player, "Tap one of your cards first, then Peek.");
                 return false;
             }
-            if (!CanAct(player, GameState.NightPhase, "Peek", isPeek: true)) return false;
+            // Design feedback (Nov 25): once your actions are spent, peeks during the Night pause are free
+            bool freePeek = InNightPause && player == ActivePlayer && currentState == GameState.NightPhase;
+            if (!freePeek && !CanAct(player, GameState.NightPhase, "Peek", isPeek: true)) return false;
 
             CardData card = player.hand[handIndex];
             bool stealPeek = card == stolenThisTurn && peeksThisTurn == 0; // R7
@@ -636,7 +638,7 @@ namespace TDTS.Managers
             OnHandsChanged?.Invoke(); // selection stays: no card moved
             OnPeeked?.Invoke(player, handIndex);
             if (player == localPlayer) OnLocalPeek?.Invoke(handIndex);
-            SpendAction();
+            if (!freePeek) SpendAction();
             return true;
         }
 
@@ -682,7 +684,7 @@ namespace TDTS.Managers
         }
 
         /// <summary>P9 Swap: your chosen card for a random face-down card from the target (Night).</summary>
-        public bool SwapWith(PlayerData player, int handIndex, PlayerData target)
+        public bool SwapWith(PlayerData player, int handIndex, PlayerData target, int theirCardIndex = -1)
         {
             if (!CanAct(player, GameState.NightPhase, "Swap") || !CanStealOrSwap(player)) return false;
 
@@ -704,7 +706,14 @@ namespace TDTS.Managers
 
             CardData mine = player.hand[handIndex];
             player.hand.RemoveAt(handIndex);
-            CardData theirs = TakeRandomCard(target);
+            // The player picks which face-down card they take (design feedback); bots and old callers get a random one
+            CardData theirs;
+            if (theirCardIndex >= 0 && theirCardIndex < target.hand.Count)
+            {
+                theirs = target.hand[theirCardIndex];
+                target.hand.RemoveAt(theirCardIndex);
+            }
+            else theirs = TakeRandomCard(target);
             GiveCard(player, theirs);
             GiveCard(target, mine);
             stoleOrSwapped = true;
@@ -930,6 +939,7 @@ namespace TDTS.Managers
         public void DrawForLocalPlayer() { DrawCard(LocalPlayer); }
         public void StealForLocalPlayer(int victimCardIndex) { StealFrom(LocalPlayer, selectedTarget, victimCardIndex); }
         public void SwapSelectedForLocalPlayer() { SwapWith(LocalPlayer, selectedCardIndex, selectedTarget); }
+        public void SwapForLocalPlayer(int theirCardIndex) { SwapWith(LocalPlayer, selectedCardIndex, selectedTarget, theirCardIndex); }
         public void PassForLocalPlayer() { PassTurn(LocalPlayer); }
         public void TradeSelectedForLocalPlayer(int wantedIndex) { OfferTrade(LocalPlayer, selectedCardIndex, selectedTarget, wantedIndex); }
         // Kept so the old Skip button binding still compiles; at Night it now ends your turn.

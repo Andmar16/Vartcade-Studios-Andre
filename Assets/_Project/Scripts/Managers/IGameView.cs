@@ -68,6 +68,8 @@ namespace TDTS.Managers
         /// <summary>Steal the target's card at this index (the thief picks it).</summary>
         void StealForLocalPlayer(int victimCardIndex);
         void SwapSelectedForLocalPlayer();
+        /// <summary>Swap your picked card for the card of theirs you picked (design feedback, Nov 25).</summary>
+        void SwapForLocalPlayer(int theirCardIndex);
         void PassForLocalPlayer();
         void PeekForLocalPlayer(int handIndex);
         void AnswerTradeForLocalPlayer(bool accept);

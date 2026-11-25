@@ -172,9 +172,9 @@ namespace TDTS.Networking
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-        public void SwapRpc(int handIndex, int targetSeat, RpcParams rpcParams = default)
+        public void SwapRpc(int handIndex, int targetSeat, int theirCardIndex, RpcParams rpcParams = default)
         {
-            if (TrySeat(rpcParams, out PlayerData me)) gm.SwapWith(me, handIndex, SeatAt(targetSeat));
+            if (TrySeat(rpcParams, out PlayerData me)) gm.SwapWith(me, handIndex, SeatAt(targetSeat), theirCardIndex);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]

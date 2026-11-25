@@ -223,7 +223,12 @@ namespace TDTS.Networking
 
         public void SwapSelectedForLocalPlayer()
         {
-            if (Ready()) bridge.SwapRpc(selectedCardIndex, SeatOf(selectedTarget));
+            if (Ready()) bridge.SwapRpc(selectedCardIndex, SeatOf(selectedTarget), -1);
+        }
+
+        public void SwapForLocalPlayer(int theirCardIndex)
+        {
+            if (Ready()) bridge.SwapRpc(selectedCardIndex, SeatOf(selectedTarget), theirCardIndex);
         }
 
         public void PassForLocalPlayer()

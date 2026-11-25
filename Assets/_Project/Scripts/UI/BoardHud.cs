@@ -395,39 +395,61 @@ namespace TDTS.UI
             pause.gameObject.AddComponent<Button>().onClick.AddListener(() => { if (PauseManager.Instance != null) PauseManager.Instance.TogglePause(); });
         }
 
-        // ---------- Real Supply: four small boxes (design feedback, Nov 25) ----------
+        // ---------- Real Supply: one box that opens into four (design feedback, Nov 25) ----------
 
         private readonly Dictionary<SupplyKind, Image> supplyBoxes = new Dictionary<SupplyKind, Image>();
+        private Image supplyMain;
+        private TextMeshProUGUI supplyCount;
+        private RectTransform supplyKinds;
+        private const int SupplyGoal = 3;
 
-        /// <summary>One box per kind with its mark (placeholder: the kind's symbol): grey until you've seen a
-        /// real one of that kind at Night (only peeked cards count), then green.</summary>
+        /// <summary>
+        /// One box: grey, green once you know you hold at least three real Supplies (only peeked cards count).
+        /// Left-click it to open the four kind boxes beside it (one per kind, green for each kind you hold);
+        /// click again to fold them away.
+        /// </summary>
         private void BuildKinds()
         {
-            kinds = Board.Rect(board, "Supply", 20f, 150f, 154f, 34f);
+            kinds = Board.Rect(board, "Supply", 20f, 150f, 230f, 34f);
+            RectTransform main = Board.Box(kinds, "Main", 0f, 0f, 64f, 34f, Board.Hex("#6B6B6B"), 6f, UITheme.Charcoal, 2f);
+            supplyMain = main.Find("Fill").GetComponent<Image>();
+            Board.Text(main, "Label", "SUPPLY", 0f, 3f, 64f, 12f, 9f, UITheme.Charcoal, bold: true, letterSpacing: 1f, align: TextAlignmentOptions.Top);
+            supplyCount = Board.Text(main, "Count", "0/3", 0f, 14f, 64f, 18f, 15f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Top);
+            Image hit = main.GetComponent<Image>();
+            hit.raycastTarget = true;
+            main.gameObject.AddComponent<Button>().onClick.AddListener(() => supplyKinds.gameObject.SetActive(!supplyKinds.gameObject.activeSelf));
+            HoverGlow.Add(main.gameObject, spread: 0.3f);
+
+            supplyKinds = Board.Rect(kinds, "Kinds", 72f, 0f, 160f, 34f);
             float x = 0f;
             foreach (SupplyKind kind in TableHud.KindNames.Keys)
             {
-                RectTransform box = Board.Box(kinds, kind.ToString(), x, 0f, 34f, 34f, Board.Hex("#6B6B6B"), 6f, UITheme.Charcoal, 2f);
+                RectTransform box = Board.Box(supplyKinds, kind.ToString(), x, 0f, 34f, 34f, Board.Hex("#6B6B6B"), 6f, UITheme.Charcoal, 2f);
                 supplyBoxes[kind] = box.Find("Fill").GetComponent<Image>();
                 Board.Text(box, "Mark", TableHud.KindSymbol(kind), 0f, 0f, 34f, 34f, 16f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Center);
                 box.GetComponent<Image>().raycastTarget = true;
                 HoverGlow.Add(box.gameObject, spread: 0.3f);
                 x += 40f;
             }
+            supplyKinds.gameObject.SetActive(false);
         }
 
         private void RefreshKinds()
         {
             var known = new HashSet<SupplyKind>();
+            int real = 0;
             var hand = view.LocalPlayer?.hand;
             if (hand != null)
                 foreach (CardData c in hand)
-                    if (c.peeked && c.back == BackType.Supply) known.Add(c.backSupply);
-            string summary = string.Join(",", known);
+                    if (c.peeked && c.back == BackType.Supply) { known.Add(c.backSupply); real++; }
+            string summary = real + "|" + string.Join(",", known);
             if (summary == kindsShown) return;
             kindsShown = summary;
+            Color grey = Board.Hex("#6B6B6B"), green = Board.Hex("#3E9E4A");
+            supplyMain.color = real >= SupplyGoal ? green : grey;
+            supplyCount.text = $"{real}/{SupplyGoal}";
             foreach (var pair in supplyBoxes)
-                pair.Value.color = known.Contains(pair.Key) ? Board.Hex("#3E9E4A") : Board.Hex("#6B6B6B");
+                pair.Value.color = known.Contains(pair.Key) ? green : grey;
         }
 
         // ---------- 03-11 Portrait ----------

@@ -148,8 +148,9 @@ namespace TDTS.UI
             }
             if (night && target != null)
             {
-                TableInput.Pick(v, index, target);
-                v.SwapSelectedForLocalPlayer();
+                // Swap: the same view as stealing opens; pick the card of theirs you take
+                if (TableInput.Current != null) TableInput.Current.OpenFocus(target, null, index);
+                else { TableInput.Pick(v, index, target); v.SwapSelectedForLocalPlayer(); }
             }
         }
     }

@@ -95,11 +95,12 @@ namespace TDTS.UI
 
             CardData card = me.hand[index];
 
-            // Design feedback (Nov 25): at Night a click on a card you haven't peeked peeks it (1 action)
+            // Design feedback (Nov 25): at Night a click on a card you haven't peeked flips it over (1 action;
+            // free during the 10 s pause after your last action)
             IGameView v = GameView.Current;
             if (TableRoom.Current != null && v.CurrentState == GameState.NightPhase && !card.peeked)
             {
-                if (v.IsLocalTurn && v.ActionsLeft > 0) v.PeekForLocalPlayer(index);
+                if (v.IsLocalTurn) v.PeekForLocalPlayer(index);
                 return;
             }
 

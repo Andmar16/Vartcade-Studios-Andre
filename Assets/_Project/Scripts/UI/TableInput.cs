@@ -121,11 +121,15 @@ namespace TDTS.UI
 
         // ---------- Focus on an opponent (and Steal, and Flashlight) ----------
 
-        /// <summary>Click an opponent: their puppet big on the left, their cards in a row beside them.</summary>
-        public void OpenFocus(PlayerData target, List<CardData> lit = null)
+        /// <summary>
+        /// Click an opponent: their puppet big on the left, their cards in a row beside them. Dropping one of
+        /// your cards on them at Night opens the same view with swapIndex set: click the card you take for it.
+        /// </summary>
+        public void OpenFocus(PlayerData target, List<CardData> lit = null, int swapIndex = -1)
         {
             if (target == null || view == null) return;
             bool flashlight = lit != null;
+            bool swap = !flashlight && swapIndex >= 0 && view.LocalPlayer != null && swapIndex < view.LocalPlayer.hand.Count;
             RectTransform o = BoardOverlay("FocusView");
 
             int seat = 1;
@@ -139,7 +143,9 @@ namespace TDTS.UI
 
             bool canSteal = !flashlight && view.IsLocalTurn && view.CurrentState == GameState.NightPhase && !view.StoleOrSwappedThisTurn
                             && view.ActionsLeft > 0 && target != view.LocalPlayer;
+            swap &= canSteal;
             string hint = flashlight ? "FLASHLIGHT · every back in this hand, only you see it"
+                : swap ? "CLICK THE CARD YOU WANT · yours goes to them"
                 : canSteal ? "CLICK A CARD TO STEAL IT"
                 : view.CurrentState == GameState.DayPhase ? "FRONTS ARE PUBLIC · drag a Supply onto them to trade"
                 : "FRONTS ARE PUBLIC · backs stay hidden";
@@ -164,14 +170,28 @@ namespace TDTS.UI
                     hit.color = new Color(0f, 0f, 0f, 0f);
                     card.gameObject.AddComponent<Button>().onClick.AddListener(() =>
                     {
-                        Pick(view, -1, target);
-                        view.StealForLocalPlayer(victim);
+                        if (swap)
+                        {
+                            Pick(view, swapIndex, target);
+                            view.SwapForLocalPlayer(victim);
+                        }
+                        else
+                        {
+                            Pick(view, -1, target);
+                            view.StealForLocalPlayer(victim);
+                        }
                         Close();
                     });
                     HoverGlow.Add(card.gameObject, 1.08f, 10f);
                 }
             }
-            Board.Poster(o, "CLOSE", 1280f - 40f - 130f, 620f, 130f, 48f, Board.Hex("#2B2F33"), UITheme.Cream, 20f, -1f, Close);
+            if (swap)
+            {
+                // The card you're giving, under their name
+                Board.Text(o, "YouGive", "YOU GIVE", 420f, 380f, 140f, 14f, 11f, UITheme.Gold, bold: true, letterSpacing: 1f);
+                CardFace.Front(o, view.LocalPlayer.hand[swapIndex], 420f, 400f, 96f, 134f, true).localEulerAngles = new Vector3(0f, 0f, 3f);
+            }
+            Board.Poster(o, swap ? "CANCEL" : "CLOSE", 1280f - 40f - 130f, 620f, 130f, 48f, Board.Hex("#2B2F33"), UITheme.Cream, 20f, -1f, Close);
         }
 
         /// <summary>
