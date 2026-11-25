@@ -26,19 +26,18 @@ namespace TDTS.UI
 
         // Seats by "seats after you" (1 = left, 2 = across, 3 = right): board puppet box left/top, big body or thin
         // Seated around the table (design feedback, Nov 25): one on each side, the big one at the head under the lamp
-        private static readonly (float left, float top, bool big)[] SeatBox = { (0, 0, false), (103f, 339f, false), (578f, 168f, true), (1083f, 339f, false) };
+        private static readonly (float left, float top, bool big)[] SeatBox = { (0, 0, false), (123f, 341f, false), (578f, 168f, true), (1063f, 341f, false) };
         // Their "Name · N cards" tags
         // Each player's cards lie on the table right in front of them
-        public static readonly Vector2[] TagAt = { Vector2.zero, new Vector2(248f, 414f), new Vector2(470f, 345f), new Vector2(920f, 414f) };
+        public static readonly Vector2[] TagAt = { Vector2.zero, new Vector2(238f, 432f), new Vector2(599f, 340f), new Vector2(988f, 432f) };
 
         private IGameView view;
         private RectTransform board, seats, seatsFront, spotlight, lampGlow;
         private RawImage windowSky;
         private RectTransform windowSun;
-        private Image windowMoon, nightTint, edge, fill;
+        private Image windowMoon, nightTint, fill;
         private Image[] bulb;
-        private RawImage tableImage, nightVignette, moonlight;
-        private Texture2D tableDay, tableNight;
+        private RawImage tableEdge, tableFill, nightVignette, moonlight;
         private RectTransform waitVignette;
         private bool paintedNight;
         private TextMeshProUGUI pileLabel;
@@ -52,8 +51,9 @@ namespace TDTS.UI
         public RectTransform BoardRect => board;
 
         /// <summary>Where the Rondo wheel hangs on the wall (top-left, board px) and how big it is.</summary>
-        public static readonly Vector2 RondoSpot = new Vector2(345f, 50f);
-        public const float RondoSize = 150f;
+        // Its panel mirrors the window across the lamp: 166 x 176 from (247, 70)
+        public static readonly Vector2 RondoSpot = new Vector2(270f, 86f);
+        public const float RondoSize = 120f;
 
         private void Awake()
         {
@@ -93,12 +93,9 @@ namespace TDTS.UI
             BuildWindow();
 
             // Shelf 120,60 150x190 (+3 border), two boards, three supplies
-            Board.Box(board, "Shelf", 120f, 60f, 156f, 196f, Board.Hex("#2E2420"), 4f, Dark, 3f);
-            Plain(board, "Board", 130f, 80f, 130f, 6f, Dark);
-            Plain(board, "Board", 130f, 140f, 130f, 6f, Dark);
-            Board.Box(board, "Supply", 140f, 96f, 30f, 44f, Board.Hex("#5A4A3A"), 0f, Dark, 2f);
-            Board.Box(board, "Supply", 176f, 104f, 38f, 36f, Board.Hex("#44535A"), 0f, Dark, 2f);
-            Board.Box(board, "Supply", 150f, 154f, 44f, 38f, Board.Hex("#6B4A2A"), 0f, Dark, 2f);
+            // A low shelf under the calendar holds the small things (RoomProps puts them on it)
+            Board.Box(board, "Shelf", 40f, 200f, 150f, 124f, Board.Hex("#2E2420"), 4f, Dark, 3f);
+            Plain(board, "Board", 47f, 250f, 136f, 5f, Dark);
 
             // Lamp: pool of light 490,40 300x300, cord 638,0 3x70, shade 610,68 60x26 (+3 border), bulb 630,90 20x16
             lampGlow = Board.Rect(board, "LampGlow", 490f, 40f, 300f, 300f);
@@ -108,20 +105,6 @@ namespace TDTS.UI
             glow.raycastTarget = false;
 
             seats = Board.Rect(board, "Seats", 0f, 0f, 1280f, 720f);
-            // The players at the sides sit on stools beside the table, not in mid-air
-            foreach (int side in new[] { 1, 3 })
-            {
-                var s = SeatBox[side];
-                float cx = s.left + 47f, foot = s.top + 140f * 1.15f;
-                var floorShadow = Board.Rect(seats, "StoolShadow", cx - 56f, foot + 48f, 112f, 16f).gameObject.AddComponent<RawImage>();
-                floorShadow.texture = PoolTexture();
-                floorShadow.color = new Color(0f, 0f, 0f, 0.5f);
-                floorShadow.raycastTarget = false;
-                Board.Box(seats, "StoolLeg", cx - 34f, foot, 7f, 56f, Board.Hex("#3A281D"), 2f, Dark, 2f);
-                Board.Box(seats, "StoolLeg", cx + 27f, foot, 7f, 56f, Board.Hex("#3A281D"), 2f, Dark, 2f);
-                Board.Box(seats, "StoolBar", cx - 30f, foot + 34f, 60f, 5f, Board.Hex("#3A281D"), 1f, Dark, 1.5f);
-                Board.Box(seats, "StoolSeat", cx - 46f, foot - 6f, 92f, 12f, Board.Hex("#5A3E2B"), 4f, Dark, 2.5f);
-            }
             seatsFront = Board.Rect(board, "SeatedPlayers", 0f, 0f, 1280f, 720f);
             spotlight = Board.Rect(board, "Spotlight", 0f, 0f, 300f, 420f);
             var spot = spotlight.gameObject.AddComponent<RawImage>();
@@ -129,15 +112,15 @@ namespace TDTS.UI
             spot.color = new Color(1f, 0.85f, 0.55f, 0f);
             spot.raycastTarget = false;
 
-            // The table: 90,330 1100x390, clip-path polygon(18% 0, 82% 0, 100% 100%, 0 100%), #3E2A1F
-            tableImage = Board.Rect(board, "Table", 90f, 330f, 1100f, 390f).gameObject.AddComponent<RawImage>();
-            var shape = new[] { new Vector2(0.18f, 0f), new Vector2(0.82f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) };
-            tableDay = Board.Polygon(shape, Board.Hex("#3E2A1F"), 1100, 390);
-            tableNight = Board.Polygon(shape, Board.Hex("#20262B"), 1100, 390); // board 04
-            tableImage.texture = tableDay;
-            tableImage.raycastTarget = false;
-            edge = Board.Box(board, "Edge", 289f, 322f, 702f, 14f, Board.Hex("#2A1C15"), 3f).GetComponent<Image>();
-            DashedOval(board, 430f, 362f, 420f, 196f, new Color(244f / 255f, 233f / 255f, 216f / 255f, 0.18f));
+            // An oval table (design feedback, Nov 25): the players at the ends sit behind its rounded ends,
+            // which hide their lower half, like the one at the head. 1120 x 430 from (80, 330), 10 px rim.
+            tableEdge = Board.Rect(board, "TableRim", 80f, 330f, 1120f, 430f).gameObject.AddComponent<RawImage>();
+            tableEdge.texture = Board.Polygon(EllipsePoints(0.5f, 0.5f), Color.white, 1120, 430);
+            tableEdge.raycastTarget = false;
+            tableFill = Board.Rect(board, "Table", 90f, 340f, 1100f, 410f).gameObject.AddComponent<RawImage>();
+            tableFill.texture = Board.Polygon(EllipsePoints(0.5f, 0.5f), Color.white, 1100, 410);
+            tableFill.raycastTarget = false;
+            DashedOval(board, 430f, 420f, 420f, 170f, new Color(244f / 255f, 233f / 255f, 216f / 255f, 0.18f));
 
             // Lamp in front of the wall and the table
             Plain(board, "Cord", 638f, 0f, 3f, 70f, Dark);
@@ -147,13 +130,13 @@ namespace TDTS.UI
             // 03-4: draw pile at 520,400 (backs at 0,0 / 4,-4 / 8,-8) and its label; the Rondo label
             for (int i = 0; i < 3; i++)
             {
-                RectTransform back = Board.Rect(board, "PileCard", 613f + 4f * i, 426f - 4f * i, 74f, 104f);
+                RectTransform back = Board.Rect(board, "PileCard", 603f + 4f * i, 448f - 4f * i, 74f, 104f);
                 CardFace.DrawBack(back, null, 74f, 104f);
                 back.pivot = new Vector2(0.5f, 0.5f);
                 back.anchoredPosition += new Vector2(37f * Board.S, -52f * Board.S);
                 back.localEulerAngles = new Vector3(0f, 0f, (i - 1) * 3f); // a slightly messy stack
             }
-            pileLabel = Board.Text(board, "PileLabel", "Draw pile", 590f, 532f, 130f, 14f, 12f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Top);
+            pileLabel = Board.Text(board, "PileLabel", "Draw pile", 575f, 556f, 130f, 14f, 12f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Top);
             // The Rondo has its own panel on the wall (RoomProps), not a spot on the table
 
             // 04-1: rgba(20,50,60,.45) over everything, a vignette (ellipse at 50% 85%, clear to 30%, .55 at the
@@ -179,6 +162,18 @@ namespace TDTS.UI
             hole.color = new Color(0f, 0f, 0f, 0.62f);
             hole.raycastTarget = false;
             for (int i = 0; i < 4; i++) Plain(waitVignette, "Side", 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.62f));
+        }
+
+        /// <summary>An ellipse filling its box, as polygon points (0..1, top down).</summary>
+        private static Vector2[] EllipsePoints(float rx, float ry)
+        {
+            var points = new Vector2[96];
+            for (int i = 0; i < points.Length; i++)
+            {
+                float a = i * Mathf.PI * 2f / points.Length;
+                points[i] = new Vector2(0.5f + Mathf.Cos(a) * rx, 0.5f + Mathf.Sin(a) * ry);
+            }
+            return points;
         }
 
         /// <summary>Clear in the middle, black at the ellipse's edge and beyond (alpha set by the image colour).</summary>
@@ -292,8 +287,8 @@ namespace TDTS.UI
             {
                 paintedNight = isNight;
                 fill.color = Board.Hex(isNight ? "#1B1E26" : "#241C1A");
-                tableImage.texture = isNight ? tableNight : tableDay;
-                edge.color = Board.Hex(isNight ? "#151A1E" : "#2A1C15");
+                tableFill.color = Board.Hex(isNight ? "#20262B" : "#3E2A1F"); // board 04
+                tableEdge.color = Board.Hex(isNight ? "#151A1E" : "#2A1C15");
                 foreach (Image b in bulb) b.color = Board.Hex(isNight ? "#3A3A3A" : "#FFD27A");
             }
             pileLabel.text = $"Draw pile · {view.DeckCount}";
@@ -360,7 +355,7 @@ namespace TDTS.UI
                     Transform pile = cluster.Find("DrawPile");
                     if (pile != null)
                     {
-                        PlaceOnBoard((RectTransform)pile, 610f, 418f, 90f, 114f);
+                        PlaceOnBoard((RectTransform)pile, 600f, 440f, 90f, 114f);
                         foreach (Graphic g in pile.GetComponentsInChildren<Graphic>(true))
                             if (g.transform != pile) g.gameObject.SetActive(false);
                         Image hit = pile.GetComponent<Image>();

@@ -43,35 +43,33 @@ namespace TDTS.UI
             table = Board.Rect(board, "TableProps", 0f, 0f, 1280f, 720f);
             if (tint != null) table.SetSiblingIndex(tint.GetSiblingIndex());
 
-            BuildDecor();
-            BuildRadio();
             BuildRondoPanel();
-            // The map, mask, tally and photo moved along the wall to give the Rondo its place
-            // Fewer things on the open wall: the mask hangs inside the shelf, the photo stands on it,
-            // the map lies open on the table, the tally marks sit above the window
-            Moved(wall, BuildGasMask, 222f - 0.85f * 462f, 86f - 0.85f * 22f, 0.85f);
-            Moved(wall, BuildPhoto, 210f - 0.85f * 722f, 186f - 0.85f * 92f, 0.85f);
-            Moved(table, BuildMap, 792f - 0.62f * 296f, 350f - 0.62f * 26f, 0.62f);
-            Moved(wall, BuildTally, 176f, -8f);
+            // The small things all live on the low shelf under the calendar: radio and gas mask on top,
+            // tins and the photo below. The open wall keeps only the Rondo, the window, the poster and the kit.
+            Moved(wall, BuildRadio, 52f - 0.7f * 182f, 206f, 0.7f);
+            Moved(wall, BuildGasMask, 128f - 0.5f * 462f, 204f - 0.5f * 22f, 0.5f);
+            Moved(wall, BuildTins, 54f - 0.62f * 294f, 262f - 0.62f * 546f, 0.62f);
+            Moved(wall, BuildPhoto, 116f - 0.62f * 722f, 258f - 0.62f * 92f, 0.62f);
             BuildRules();
             BuildFirstAid();
             BuildMouseHole();
             BuildWindowTape();
-            BuildNewspaper();
-            BuildTins();
-            BuildCandle();
+            // On the table, only the candle (front left) and the newspaper (front right)
+            Moved(table, BuildCandle, -25f, 38f);
+            Moved(table, BuildNewspaper, -160f, 22f);
             BuildLampHit();
         }
 
         /// <summary>Builds a prop inside a group shifted (and scaled) along the wall.</summary>
         private void Moved(RectTransform parent, Action build, float dx, float dy, float scale = 1f)
         {
-            RectTransform home = wall;
+            RectTransform homeWall = wall, homeTable = table;
             RectTransform group = Board.Rect(parent, "Moved", dx, dy, 1280f, 720f);
             group.localScale = new Vector3(scale, scale, 1f);
-            wall = group; // the prop builders draw into "wall"
+            wall = table = group; // the prop builders draw into "wall" or "table"
             build();
-            wall = home;
+            wall = homeWall;
+            table = homeTable;
         }
 
         // ---------- The Rondo's panel ----------

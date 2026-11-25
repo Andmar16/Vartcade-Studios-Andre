@@ -71,6 +71,6 @@ namespace TDTS.UI
         };
 
         /// <summary>Every note that counts toward "notes found".</summary>
-        public static readonly string[] All = { "radio", "map", "mask", "tally", "photo", "rules", "firstaid", "paper", "tins", "sun", "candle", "mouse", "lamp", "rondo" };
+        public static readonly string[] All = { "radio", "mask", "photo", "rules", "firstaid", "paper", "tins", "sun", "candle", "mouse", "lamp", "rondo" };
     }
 }
