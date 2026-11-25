@@ -42,6 +42,7 @@ namespace TDTS.UI
             if (button == null) button = gameObject.AddComponent<Button>();
             button.transition = Selectable.Transition.None;
             button.onClick.AddListener(OnClicked);
+            if (TableRoom.Current != null) HoverGlow.Add(gameObject, spread: 0.2f); // glows white on hover and as a drop target
 
             if (GameView.Current == null) return;
             GameView.Current.OnHandsChanged += Refresh;
@@ -64,6 +65,16 @@ namespace TDTS.UI
 
         private PlayerData GetPlayer() => GameView.Current.GetPlayerAfterLocal(seatsAfterYou);
 
+        /// <summary>The opponent sitting at this zone.</summary>
+        public PlayerData Player => GameView.Current?.GetPlayerAfterLocal(seatsAfterYou);
+
+        /// <summary>Glows while a card you're dragging can be dropped on this player.</summary>
+        public void Glow(bool on)
+        {
+            HoverGlow glow = GetComponent<HoverGlow>();
+            if (glow != null) glow.Highlight = on;
+        }
+
         /// <summary>
         /// Tapping anywhere on their panel picks them as your target and opens a close-up of their
         /// cards. With no cards there's nothing to show, so the tap just picks (or un-picks) them.
@@ -72,6 +83,12 @@ namespace TDTS.UI
         {
             PlayerData p = GetPlayer();
             if (p == null) return;
+            // Design feedback: click an opponent to focus on them (and steal there at Night)
+            if (TableInput.Current != null)
+            {
+                TableInput.Current.OpenFocus(p);
+                return;
+            }
             if (GameView.Current.HandCount(p) == 0)
             {
                 GameView.Current.SelectTarget(p);
@@ -144,7 +161,8 @@ namespace TDTS.UI
             for (int i = 0; i < n; i++)
             {
                 RectTransform card = CardFace.Front(boardSpot, hand[i], 4f + i * 30f, 32f, 46f, 64f, picked);
-                card.localEulerAngles = new Vector3(0f, 0f, -((i - (n - 1) / 2f) * 5f - 2.5f));
+                // Tilted, never quite the same way twice (design feedback: flat cards look stiff)
+                card.localEulerAngles = new Vector3(0f, 0f, -((i - (n - 1) / 2f) * 6f - 2.5f) + ((i * 37 + n) % 5 - 2) * 1.2f);
             }
 
             float width = Board.Measure(boardSpot, tagText, 12f, BoardFont.Body, bold: true) + 20f;

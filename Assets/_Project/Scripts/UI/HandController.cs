@@ -95,6 +95,14 @@ namespace TDTS.UI
 
             CardData card = me.hand[index];
 
+            // Design feedback (Nov 25): at Night a click on a card you haven't peeked peeks it (1 action)
+            IGameView v = GameView.Current;
+            if (TableRoom.Current != null && v.CurrentState == GameState.NightPhase && !card.peeked)
+            {
+                if (v.IsLocalTurn && v.ActionsLeft > 0) v.PeekForLocalPlayer(index);
+                return;
+            }
+
             // A tap only picks the card, for Peek, Trade, Swap or Play card. Peeking is its own button.
             GameView.Current.SelectCard(index);
 
@@ -123,6 +131,13 @@ namespace TDTS.UI
 
             // Hover (PC) or long-press (phone) shows what the card does (wireframe 03-10)
             CardTooltip.Attach(slot.root, () => CardAt(index), () => CardAt(index)?.peeked == true);
+
+            // Design feedback (Nov 25): cards are dragged onto players, and grow and glow when hovered
+            if (TableRoom.Current != null)
+            {
+                CardDrag.Attach(slot.root, index);
+                HoverGlow.Add(slot.root, 1.25f, 30f * Board.S, 0.15f);
+            }
 
             // Centre pivot, so a picked card grows evenly from its middle
             var rect = (RectTransform)slot.root.transform;
@@ -228,8 +243,11 @@ namespace TDTS.UI
                 float fromMiddle = i - (count - 1) / 2f;
                 bool up = !waiting && (i == picked || i == asked || i == peekIndex);
                 rect.anchoredPosition = new Vector2(start + i * step, ((waiting ? -100f : -84f) + (up ? 34f : 0f)) * Board.S);
-                rect.localEulerAngles = new Vector3(0f, 0f, -fromMiddle * (waiting ? 6.7f : 8f));
+                // Every card leans, never two the same way (flat cards look stiff)
+                rect.localEulerAngles = new Vector3(0f, 0f, TableInput.Tilt(i, count) * (waiting ? 1.7f : 2f));
                 rect.localScale = new Vector3(scale, scale, 1f);
+                HoverGlow glow = rect.GetComponent<HoverGlow>();
+                if (glow != null) glow.SetLayoutScale(scale);
                 rect.SetSiblingIndex(i);
             }
             int front = peekIndex >= 0 && peekIndex < count ? peekIndex : asked >= 0 ? asked : picked;

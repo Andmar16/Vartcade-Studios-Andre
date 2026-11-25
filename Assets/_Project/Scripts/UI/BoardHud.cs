@@ -200,7 +200,8 @@ namespace TDTS.UI
         private void RefreshTradePrompt()
         {
             bool offered = view.HasPendingTrade && view.TradeTo == view.LocalPlayer;
-            tradePrompt.gameObject.SetActive(offered);
+            tradePrompt.gameObject.SetActive(false); // TableInput shows the big offer (design feedback)
+            offered = false;
             if (!offered) return;
             var hand = view.LocalPlayer.hand;
             int wanted = view.TradeWantedIndex;
@@ -270,21 +271,41 @@ namespace TDTS.UI
             if (portraitPuppet != null) portraitPuppet.EyesClosed = view.EyesClosed && !view.IsLocalTurn;
         }
 
-        // ---------- 03-5 Day box ----------
+        // ---------- Day counter: a paper calendar (design feedback, Nov 25) ----------
 
+        private RectTransform calendarDays;
+        private TextMeshProUGUI calendarTitle, calendarTag;
+        private Image calendarTagBg;
+
+        /// <summary>
+        /// A small white page with a red binder band and rings, the days 1 to 10 in a 5 x 2 grid. Days that
+        /// are over get a red X, today a gold ring, and days the Doomsday Clock cut are greyed out.
+        /// Click it to open the full Day counter.
+        /// </summary>
         private void BuildDayBox()
         {
-            dayBox = Board.Box(board, "DayBox", 20f, 16f, 217f, 76f, Panel, 10f, UITheme.Orange, 2f);
-            dayTitle = Board.Text(dayBox, "Day", "DAY 1", 16f, 10f, 120f, 34f, 30f, UITheme.Cream, BoardFont.Title, letterSpacing: 1f);
-            ofLabel = Board.Text(dayBox, "Of", "OF 10", 90f, 26f, 60f, 14f, 11f, Muted, bold: true, letterSpacing: 1f);
-            RectTransform tag = Board.Box(dayBox, "Tag", 146f, 20f, 52f, 18f, UITheme.Orange, 4f);
-            phaseTagBg = tag.GetComponent<Image>();
-            phaseTag = Board.Text(tag, "Label", "DAY", 0f, 0f, 52f, 18f, 12f, UITheme.Charcoal, bold: true, letterSpacing: 1f, align: TextAlignmentOptions.Center);
-            for (int i = 0; i < 10; i++)
-            {
-                RectTransform dot = Board.Ellipse(dayBox, "Dot", 16f + i * 19f, 52f, 14f, 14f, UITheme.Gold, UITheme.Cream, 2f);
-                dots.Add(dot.Find("Fill").GetComponent<Image>());
-            }
+            RectTransform page = Board.Rect(board, "Calendar", 20f, 12f, 150f, 124f);
+            page.pivot = new Vector2(0.5f, 0.5f);
+            page.anchoredPosition += new Vector2(75f * Board.S, -62f * Board.S);
+            page.localEulerAngles = new Vector3(0f, 0f, 2f);
+            var shadow = Board.Rect(page, "Shadow", -10f, -4f, 170f, 140f).gameObject.AddComponent<RawImage>();
+            shadow.texture = PoolTexture();
+            shadow.color = new Color(0f, 0f, 0f, 0.5f);
+            shadow.raycastTarget = false;
+            RectTransform paper = Board.Box(page, "Paper", 0f, 0f, 150f, 124f, Board.Hex("#FBF8F1"), 4f, UITheme.Charcoal, 2f);
+            Board.Box(paper, "Band", 2f, 2f, 146f, 26f, UITheme.Brick, 3f, radiusBottom: 0f);
+            Board.Ellipse(page, "Ring", 34f, -6f, 8f, 14f, UITheme.Charcoal);
+            Board.Ellipse(page, "Ring", 108f, -6f, 8f, 14f, UITheme.Charcoal);
+            calendarTitle = Board.Text(paper, "Day", "DAY 1", 10f, 5f, 90f, 20f, 16f, UITheme.Cream, BoardFont.Title, letterSpacing: 1f);
+            RectTransform tag = Board.Box(paper, "Tag", 98f, 7f, 44f, 15f, UITheme.Orange, 3f);
+            calendarTagBg = tag.GetComponent<Image>();
+            calendarTag = Board.Text(tag, "Label", "DAY", 0f, 0f, 44f, 15f, 9f, UITheme.Charcoal, bold: true, letterSpacing: 1f, align: TextAlignmentOptions.Center);
+            calendarDays = Board.Rect(paper, "Days", 6f, 32f, 138f, 86f);
+
+            Image hit = paper.GetComponent<Image>();
+            hit.raycastTarget = true;
+            paper.gameObject.AddComponent<Button>().onClick.AddListener(OpenDayCounter);
+            HoverGlow.Add(page.gameObject, spread: 0.12f);
         }
 
         private void RefreshDayBox()
@@ -293,19 +314,64 @@ namespace TDTS.UI
             string key = $"{view.CurrentDay}|{view.SundownDay}|{night}|{view.CurrentDayRule}";
             if (key == hudShown) return;
             hudShown = key;
-            dayTitle.text = $"DAY {view.CurrentDay}";
-            float dayWidth = Board.Measure(dayBox, dayTitle.text, 30f, BoardFont.Title, letterSpacing: 1f);
-            Board.At(ofLabel.rectTransform, 16f + dayWidth + 10f, 26f, 60f, 14f);
-            ofLabel.text = $"OF {view.SundownDay}";
-            phaseTag.text = night ? "NIGHT" : view.CurrentDayRule == DayRule.Blackout ? "BLACKOUT" : "DAY";
-            phaseTagBg.color = night ? UITheme.Teal : UITheme.Orange;
-            phaseTag.color = night ? UITheme.Cream : UITheme.Charcoal;
-            for (int i = 0; i < dots.Count; i++)
+            calendarTitle.text = $"DAY {view.CurrentDay}";
+            calendarTag.text = night ? "NIGHT" : view.CurrentDayRule == DayRule.Blackout ? "DARK" : "DAY";
+            calendarTagBg.color = night ? UITheme.Teal : UITheme.Orange;
+            calendarTag.color = night ? UITheme.Cream : UITheme.Charcoal;
+
+            for (int i = calendarDays.childCount - 1; i >= 0; i--) Destroy(calendarDays.GetChild(i).gameObject);
+            const float cw = 27.6f, ch = 43f;
+            for (int i = 0; i < 10; i++)
             {
                 int day = i + 1;
-                dots[i].color = day > view.SundownDay ? UITheme.DarkRed // cut by the Doomsday Clock
-                    : day <= view.CurrentDay ? UITheme.Gold : Panel;
+                float x = (i % 5) * cw, y = (i / 5) * ch;
+                bool cut = day > view.SundownDay, past = day < view.CurrentDay, today = day == view.CurrentDay;
+                if (cut) Board.Box(calendarDays, "Cut", x + 2f, y + 2f, cw - 4f, ch - 4f, Board.Hex("#C9C2B8"), 3f);
+                if (today) Board.Ellipse(calendarDays, "Today", x + 1f, y + 5f, cw - 2f, cw - 2f, UITheme.Gold);
+                Board.Text(calendarDays, "Number", day.ToString(), x, y + 9f, cw, 16f, 13f, cut ? Board.Hex("#8A8178") : UITheme.Charcoal,
+                    bold: true, align: TextAlignmentOptions.Top);
+                if (past)
+                {
+                    // A red X straight across the day
+                    for (int k = -1; k <= 1; k += 2)
+                    {
+                        RectTransform bar = Board.Box(calendarDays, "X", x + cw / 2f - 11f, y + 15f, 22f, 3.5f, Board.Hex("#D62828"), 1.5f);
+                        bar.pivot = new Vector2(0.5f, 0.5f);
+                        bar.anchoredPosition += new Vector2(11f * Board.S, -1.75f * Board.S);
+                        bar.localEulerAngles = new Vector3(0f, 0f, 45f * k);
+                    }
+                }
             }
+        }
+
+        /// <summary>The full Day counter (board 03-5's box, bigger): DAY n of 10, the phase, a dot per Day, Sundown in n days.</summary>
+        private void OpenDayCounter()
+        {
+            RectTransform pop = Board.Rect(board.parent, "DayCounter", 0f, 0f, 1280f, 720f);
+            pop.anchorMin = pop.anchorMax = new Vector2(0.5f, 0.5f);
+            pop.pivot = new Vector2(0.5f, 0.5f);
+            pop.anchoredPosition = Vector2.zero;
+            pop.SetAsLastSibling();
+            Image shade = Board.Rect(pop, "Shade", -400f, -200f, 2080f, 1120f).gameObject.AddComponent<Image>();
+            shade.color = new Color(0f, 0f, 0f, 0.55f);
+            shade.gameObject.AddComponent<Button>().onClick.AddListener(() => Destroy(pop.gameObject));
+
+            bool night = view.CurrentState == GameState.NightPhase;
+            RectTransform box = Board.Box(pop, "Box", 440f, 250f, 400f, 200f, Panel, 14f, night ? UITheme.Teal : UITheme.Orange, 3f);
+            Board.Text(box, "Day", $"DAY {view.CurrentDay}", 30f, 24f, 200f, 60f, 56f, UITheme.Cream, BoardFont.Title, letterSpacing: 1f);
+            Board.Text(box, "Of", $"OF {view.SundownDay}", 190f, 52f, 80f, 18f, 14f, Muted, bold: true, letterSpacing: 1f);
+            RectTransform tag = Board.Box(box, "Tag", 290f, 44f, 80f, 26f, night ? UITheme.Teal : UITheme.Orange, 5f);
+            Board.Text(tag, "Label", night ? "NIGHT" : "DAY", 0f, 0f, 80f, 26f, 15f, night ? UITheme.Cream : UITheme.Charcoal, bold: true, letterSpacing: 1f,
+                align: TextAlignmentOptions.Center);
+            for (int i = 0; i < 10; i++)
+            {
+                int day = i + 1;
+                Color fill = day > view.SundownDay ? UITheme.DarkRed : day <= view.CurrentDay ? UITheme.Gold : Panel;
+                Board.Ellipse(box, "Dot", 30f + i * 34f, 106f, 24f, 24f, fill, UITheme.Cream, 2f);
+            }
+            int left = view.SundownDay - view.CurrentDay;
+            Board.Text(box, "Left", left <= 0 ? "SUNDOWN TONIGHT" : left == 1 ? "SUNDOWN TOMORROW" : $"SUNDOWN IN {left} DAYS", 30f, 150f, 340f, 20f, 15f,
+                left <= 1 ? UITheme.Brick : Muted, bold: true, letterSpacing: 2f);
         }
 
         // ---------- 03-6 Bunker box and Pause ----------
@@ -329,55 +395,39 @@ namespace TDTS.UI
             pause.gameObject.AddComponent<Button>().onClick.AddListener(() => { if (PauseManager.Instance != null) PauseManager.Instance.TogglePause(); });
         }
 
-        // ---------- 03-7 YOUR KINDS ----------
+        // ---------- Real Supply: four small boxes (design feedback, Nov 25) ----------
 
+        private readonly Dictionary<SupplyKind, Image> supplyBoxes = new Dictionary<SupplyKind, Image>();
+
+        /// <summary>One box per kind with its mark (placeholder: the kind's symbol): grey until you've seen a
+        /// real one of that kind at Night (only peeked cards count), then green.</summary>
         private void BuildKinds()
         {
-            kinds = Board.Box(board, "Kinds", 20f, 140f, 190f, 182f, Panel, 10f, UITheme.Gold, 2f);
-            Board.Text(kinds, "Label", "YOUR KINDS", 16f, 19f, 120f, 14f, 11f, UITheme.Gold, bold: true, letterSpacing: 1f);
-            kindsCount = Board.Text(kinds, "Count", "0/3", 100f, 12f, 74f, 22f, 20f, UITheme.Cream, BoardFont.Title, align: TextAlignmentOptions.TopRight);
-            Board.Box(kinds, "Bar", 16f, 42f, 158f, 6f, Board.Hex("#333333"), 3f);
-            kindsFill = Board.Box(kinds, "Fill", 16f, 42f, 158f, 6f, UITheme.Gold, 3f).GetComponent<Image>();
-            float y = 56f;
+            kinds = Board.Rect(board, "Supply", 20f, 150f, 154f, 34f);
+            float x = 0f;
             foreach (SupplyKind kind in TableHud.KindNames.Keys)
             {
-                var row = Board.Rect(kinds, kind + "Row", 16f, y, 158f, 22f);
-                var group = row.gameObject.AddComponent<CanvasGroup>();
-                RectTransform box = Board.Box(row, "Box", 0f, 0f, 22f, 22f, TableHud.KindColor(kind), 5f, UITheme.Charcoal, 2f);
-                Board.Text(box, "Symbol", TableHud.KindSymbol(kind), 0f, 0f, 22f, 22f, 13f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Center);
-                Board.Text(row, "Name", TableHud.KindNames[kind], 30f, 4f, 110f, 16f, 13f, UITheme.Cream);
-                var mark = Board.Text(row, "Mark", "", 140f, 2f, 18f, 18f, 14f, UITheme.Gold, bold: true, align: TextAlignmentOptions.TopRight);
-                kindRows[kind] = (group, mark);
-                y += 30f;
+                RectTransform box = Board.Box(kinds, kind.ToString(), x, 0f, 34f, 34f, Board.Hex("#6B6B6B"), 6f, UITheme.Charcoal, 2f);
+                supplyBoxes[kind] = box.Find("Fill").GetComponent<Image>();
+                Board.Text(box, "Mark", TableHud.KindSymbol(kind), 0f, 0f, 34f, 34f, 16f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Center);
+                box.GetComponent<Image>().raycastTarget = true;
+                HoverGlow.Add(box.gameObject, spread: 0.3f);
+                x += 40f;
             }
         }
 
         private void RefreshKinds()
         {
             var known = new HashSet<SupplyKind>();
-            bool key = false;
             var hand = view.LocalPlayer?.hand;
             if (hand != null)
                 foreach (CardData c in hand)
-                {
-                    if (!c.peeked) continue;
-                    if (c.back == BackType.Supply) known.Add(c.backSupply);
-                    if (c.back == BackType.BunkerKey) key = true;
-                }
-            string summary = $"{string.Join(",", known)}|{key}";
+                    if (c.peeked && c.back == BackType.Supply) known.Add(c.backSupply);
+            string summary = string.Join(",", known);
             if (summary == kindsShown) return;
             kindsShown = summary;
-
-            int count = Mathf.Min(3, known.Count);
-            kindsCount.text = key ? "KEY" : $"{count}/3";
-            kindsFill.rectTransform.sizeDelta = new Vector2(158f * Board.S * (key ? 1f : count / 3f), 6f * Board.S);
-            foreach (var pair in kindRows)
-            {
-                bool have = known.Contains(pair.Key);
-                pair.Value.row.alpha = have ? 1f : 0.55f;
-                pair.Value.mark.text = have ? "✓" : "·";
-                pair.Value.mark.color = have ? UITheme.Gold : Board.Hex("#8A8178");
-            }
+            foreach (var pair in supplyBoxes)
+                pair.Value.color = known.Contains(pair.Key) ? Board.Hex("#3E9E4A") : Board.Hex("#6B6B6B");
         }
 
         // ---------- 03-11 Portrait ----------
@@ -440,7 +490,7 @@ namespace TDTS.UI
             float labelW = Board.Measure(actionsPill, "ACTIONS LEFT", 11f, bold: true, letterSpacing: 1f);
             int dotsShown = night ? 2 : n;
             float width = 12f + labelW + 8f + dotsShown * 16f + (dotsShown - 1) * 4f + 12f;
-            float top = 720f - 24f - (buttons * 66f + (buttons - 1) * 10f) - 10f - 28f;
+            float top = 720f - 24f - 28f; // no button column any more
             RectTransform pill = Board.Box(actionsPill, "Pill", 1280f - 24f - width, top, width, 28f, Panel, 14f);
             Board.Text(pill, "Label", "ACTIONS LEFT", 12f, 8f, labelW + 4f, 14f, 11f, UITheme.Cream, bold: true, letterSpacing: 1f);
             for (int i = 0; i < n; i++)

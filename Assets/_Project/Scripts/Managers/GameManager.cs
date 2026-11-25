@@ -217,6 +217,8 @@ namespace TDTS.Managers
 
         private void Update()
         {
+            if (InNightPause && Time.time >= nightPauseUntil) FinishNightPause();
+
             // R9: no answer in time counts as a decline
             if (pendingTrade != null && Time.time - tradeOfferedAt > TradeTimeoutSeconds)
             {
@@ -435,8 +437,35 @@ namespace TDTS.Managers
         {
             if (!limitActions) return;
             actionsLeft = Mathf.Max(0, actionsLeft - 1);
-            if (actionsLeft == 0) EndTurn();
+            if (actionsLeft == 0) EndTurnOrPause();
             else EndTurnIfStuck();
+        }
+
+        /// <summary>
+        /// Design feedback (Nov 25): a person's Night turn doesn't end the moment their last action lands.
+        /// It waits NightPauseSeconds so they can still look at what they just stole or swapped; Enter or the
+        /// skip button (PassForLocalPlayer) ends it sooner. Bots and Day turns move on straight away.
+        /// </summary>
+        public const float NightPauseSeconds = 10f;
+        private float nightPauseUntil = -1f;
+        public bool InNightPause => nightPauseUntil >= 0f;
+        public float NightPauseSecondsLeft => InNightPause ? Mathf.Max(0f, nightPauseUntil - Time.time) : 0f;
+
+        private void EndTurnOrPause()
+        {
+            if (currentState == GameState.NightPhase && IsHuman(ActivePlayer))
+            {
+                nightPauseUntil = Time.time + NightPauseSeconds;
+                OnTurnChanged?.Invoke();
+                return;
+            }
+            EndTurn();
+        }
+
+        private void FinishNightPause()
+        {
+            nightPauseUntil = -1f;
+            EndTurn();
         }
 
         /// <summary>
@@ -469,7 +498,7 @@ namespace TDTS.Managers
             PlayerData p = ActivePlayer;
             if (p == null || pendingTrade != null || HasAnyMove(p)) return;
             AddLog($"{p.playerName} has no moves left.");
-            EndTurn();
+            EndTurnOrPause();
         }
 
         // ---------- Day actions ----------
@@ -872,6 +901,13 @@ namespace TDTS.Managers
         {
             if (player == null || player != ActivePlayer || pendingTrade != null) return false;
 
+            // Enter / the skip button during the Night pause ends the turn now
+            if (InNightPause)
+            {
+                FinishNightPause();
+                return true;
+            }
+
             if (IsHuman(player) && HasAnyMove(player))
             {
                 Tell(player, "Finish your moves first.");
@@ -988,6 +1024,7 @@ namespace TDTS.Managers
         /// <summary>Steps 5 and 9 (G16): next player who hasn't gone this phase, or end the phase.</summary>
         private void EndTurn()
         {
+            nightPauseUntil = -1f;
             if (currentState != GameState.DayPhase && currentState != GameState.NightPhase) return;
 
             for (int step = 1; step < players.Count; step++)

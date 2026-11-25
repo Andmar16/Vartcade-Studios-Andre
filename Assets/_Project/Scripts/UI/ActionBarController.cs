@@ -87,8 +87,12 @@ namespace TDTS.UI
             if (GameManager.Instance != null) GameManager.Instance.OnLocalFlashlight -= ShowFlashlight;
         }
 
-        private void ShowFlashlight(TDTS.Data.PlayerData target, System.Collections.Generic.List<TDTS.Data.CardData> lit) =>
-            CardPicker.OpenFlashlight(flashlightCanvas, target, lit, target == GameManager.Instance.LocalPlayer);
+        private void ShowFlashlight(TDTS.Data.PlayerData target, System.Collections.Generic.List<TDTS.Data.CardData> lit)
+        {
+            // Design feedback: the Flashlight opens the focus view, showing the backs it lit
+            if (TableInput.Current != null) TableInput.Current.OpenFocus(target, lit);
+            else CardPicker.OpenFlashlight(flashlightCanvas, target, lit, target == GameManager.Instance.LocalPlayer);
+        }
 
         private void Update()
         {

@@ -57,6 +57,7 @@ namespace TDTS.UI
             Transform root = canvas.rootCanvas.transform;
             BuildRoom(root);
             gameObject.AddComponent<RondoOverlay>(); // board 07: the Rondo spin and result
+            gameObject.AddComponent<TableInput>();   // drag, trade picker, focus view, Night pause
             LayOutTable(root);
         }
 
@@ -125,6 +126,9 @@ namespace TDTS.UI
             {
                 RectTransform back = Board.Rect(board, "PileCard", 520f + 4f * i, 400f - 4f * i, 74f, 104f);
                 CardFace.DrawBack(back, null, 74f, 104f);
+                back.pivot = new Vector2(0.5f, 0.5f);
+                back.anchoredPosition += new Vector2(37f * Board.S, -52f * Board.S);
+                back.localEulerAngles = new Vector3(0f, 0f, (i - 1) * 3f); // a slightly messy stack
             }
             pileLabel = Board.Text(board, "PileLabel", "Draw pile", 520f, 510f, 90f, 14f, 12f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Top);
             Board.Text(board, "RondoLabel", "Rondo · from Day 6", 686f, 504f, 90f, 30f, 11f, Board.Hex("#B9AFA3"), bold: true,
@@ -339,6 +343,7 @@ namespace TDTS.UI
                             if (g.transform != pile) g.gameObject.SetActive(false);
                         Image hit = pile.GetComponent<Image>();
                         if (hit != null) hit.color = new Color(0f, 0f, 0f, 0f);
+                        HoverGlow.Add(pile.gameObject, spread: 0.3f); // click the deck to draw; it glows when hovered
                     }
                     // The Rondo dial (212 px with its rim) shrinks to the board's 104 px spot at 680,404
                     Transform wheel = cluster.Find("RondoWheel");
