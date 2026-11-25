@@ -195,6 +195,9 @@ namespace TDTS.UI
             if (TableRoom.Current != null)
             {
                 puppet = TableRoom.Current.SeatPuppet(seatsAfterYou, seat);
+                // The number on their suit matches their name ("Bot 2" wears 02), so the tag and the puppet agree
+                var digits = System.Text.RegularExpressions.Regex.Match(GetPlayer()?.playerName ?? "", @"(\d+)\s*$");
+                if (digits.Success) puppet.SetNumber(int.Parse(digits.Groups[1].Value));
                 return;
             }
             if (puppetWindow == null) return;

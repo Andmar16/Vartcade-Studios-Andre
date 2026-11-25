@@ -25,9 +25,11 @@ namespace TDTS.UI
         public static TableRoom Current { get; private set; }
 
         // Seats by "seats after you" (1 = left, 2 = across, 3 = right): board puppet box left/top, big body or thin
-        private static readonly (float left, float top, bool big)[] SeatBox = { (0, 0, false), (250f, 210f, true), (580f, 175f, false), (910f, 210f, false) };
+        // Seated around the table (design feedback, Nov 25): one on each side, the big one at the head under the lamp
+        private static readonly (float left, float top, bool big)[] SeatBox = { (0, 0, false), (138f, 399f, false), (578f, 168f, true), (1048f, 399f, false) };
         // Their "Name · N cards" tags
-        public static readonly Vector2[] TagAt = { Vector2.zero, new Vector2(244f, 380f), new Vector2(574f, 345f), new Vector2(904f, 380f) };
+        // Each player's cards lie on the table right in front of them
+        public static readonly Vector2[] TagAt = { Vector2.zero, new Vector2(248f, 414f), new Vector2(574f, 345f), new Vector2(920f, 414f) };
 
         private IGameView view;
         private RectTransform board, seats, spotlight, lampGlow;
@@ -48,6 +50,10 @@ namespace TDTS.UI
         private static readonly Color LampColor = Board.Hex("#F2B45A");
 
         public RectTransform BoardRect => board;
+
+        /// <summary>Where the Rondo wheel hangs on the wall (top-left, board px) and how big it is.</summary>
+        public static readonly Vector2 RondoSpot = new Vector2(345f, 50f);
+        public const float RondoSize = 150f;
 
         private void Awake()
         {
@@ -116,7 +122,7 @@ namespace TDTS.UI
             tableImage.texture = tableDay;
             tableImage.raycastTarget = false;
             edge = Board.Box(board, "Edge", 289f, 322f, 702f, 14f, Board.Hex("#2A1C15"), 3f).GetComponent<Image>();
-            DashedOval(board, 420f, 380f, 446f, 156f, new Color(244f / 255f, 233f / 255f, 216f / 255f, 0.18f));
+            DashedOval(board, 430f, 372f, 420f, 196f, new Color(244f / 255f, 233f / 255f, 216f / 255f, 0.18f));
 
             // Lamp in front of the wall and the table
             Plain(board, "Cord", 638f, 0f, 3f, 70f, Dark);
@@ -126,15 +132,14 @@ namespace TDTS.UI
             // 03-4: draw pile at 520,400 (backs at 0,0 / 4,-4 / 8,-8) and its label; the Rondo label
             for (int i = 0; i < 3; i++)
             {
-                RectTransform back = Board.Rect(board, "PileCard", 520f + 4f * i, 400f - 4f * i, 74f, 104f);
+                RectTransform back = Board.Rect(board, "PileCard", 603f + 4f * i, 456f - 4f * i, 74f, 104f);
                 CardFace.DrawBack(back, null, 74f, 104f);
                 back.pivot = new Vector2(0.5f, 0.5f);
                 back.anchoredPosition += new Vector2(37f * Board.S, -52f * Board.S);
                 back.localEulerAngles = new Vector3(0f, 0f, (i - 1) * 3f); // a slightly messy stack
             }
-            pileLabel = Board.Text(board, "PileLabel", "Draw pile", 520f, 510f, 90f, 14f, 12f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Top);
-            Board.Text(board, "RondoLabel", "Rondo · from Day 6", 686f, 504f, 90f, 30f, 11f, Board.Hex("#B9AFA3"), bold: true,
-                align: TextAlignmentOptions.Top).textWrappingMode = TextWrappingModes.Normal;
+            pileLabel = Board.Text(board, "PileLabel", "Draw pile", 580f, 562f, 130f, 14f, 12f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Top);
+            // The Rondo has its own panel on the wall (RoomProps), not a spot on the table
 
             // 04-1: rgba(20,50,60,.45) over everything, a vignette (ellipse at 50% 85%, clear to 30%, .55 at the
             // edge) and moonlight on the middle seat (560,215 220x200, rgba(215,235,240,.28))
@@ -340,19 +345,19 @@ namespace TDTS.UI
                     Transform pile = cluster.Find("DrawPile");
                     if (pile != null)
                     {
-                        PlaceOnBoard((RectTransform)pile, 520f, 392f, 82f, 112f);
+                        PlaceOnBoard((RectTransform)pile, 600f, 448f, 90f, 114f);
                         foreach (Graphic g in pile.GetComponentsInChildren<Graphic>(true))
                             if (g.transform != pile) g.gameObject.SetActive(false);
                         Image hit = pile.GetComponent<Image>();
                         if (hit != null) hit.color = new Color(0f, 0f, 0f, 0f);
                         HoverGlow.Add(pile.gameObject, spread: 0.3f); // click the deck to draw; it glows when hovered
                     }
-                    // The Rondo dial (212 px with its rim) shrinks to the board's 104 px spot at 680,404
+                    // The Rondo dial (212 px with its rim) hangs on the wall in its own steel panel, 150 px across
                     Transform wheel = cluster.Find("RondoWheel");
                     if (wheel != null)
                     {
-                        PlaceOnBoard((RectTransform)wheel, 680f, 404f, 104f, 104f);
-                        wheel.localScale = Vector3.one * (104f * Board.S / 212f);
+                        PlaceOnBoard((RectTransform)wheel, RondoSpot.x, RondoSpot.y, RondoSize, RondoSize);
+                        wheel.localScale = Vector3.one * (RondoSize * Board.S / 212f);
                         ((RectTransform)wheel).sizeDelta = Vector2.one * 212f;
                     }
                     // The board has no running log on the table; the banners and the morning recap tell the story

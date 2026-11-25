@@ -45,10 +45,12 @@ namespace TDTS.UI
 
             BuildDecor();
             BuildRadio();
-            BuildMap();
-            BuildGasMask();
-            BuildTally();
-            BuildPhoto();
+            BuildRondoPanel();
+            // The map, mask, tally and photo moved along the wall to give the Rondo its place
+            Moved(BuildMap, 676f - 0.92f * 296f, 14f - 0.92f * 26f, 0.92f);
+            Moved(BuildGasMask, 94f, 0f);
+            Moved(BuildTally, 176f, -8f);
+            Moved(BuildPhoto, -6f, 32f);
             BuildRules();
             BuildFirstAid();
             BuildMouseHole();
@@ -57,6 +59,88 @@ namespace TDTS.UI
             BuildTins();
             BuildCandle();
             BuildLampHit();
+        }
+
+        /// <summary>Builds a prop inside a group shifted (and scaled) along the wall.</summary>
+        private void Moved(Action build, float dx, float dy, float scale = 1f)
+        {
+            RectTransform home = wall;
+            RectTransform group = Board.Rect(home, "Moved", dx, dy, 1280f, 720f);
+            group.localScale = new Vector3(scale, scale, 1f);
+            wall = group;
+            build();
+            wall = home;
+        }
+
+        // ---------- The Rondo's panel ----------
+
+        private RectTransform beaconSweep;
+        private Image beaconDome;
+        private RawImage beaconGlow;
+
+        /// <summary>
+        /// The Rondo's own place: a riveted steel panel on the wall with hazard stripes, a name plate and a
+        /// warning beacon on top. The beacon sleeps until Day 6, then turns like a siren light; it goes wild
+        /// while the wheel spins. The wheel itself (the scene's RondoWheel) hangs in the middle of the panel.
+        /// </summary>
+        private void BuildRondoPanel()
+        {
+            Vector2 spot = TableRoom.RondoSpot;
+            float size = TableRoom.RondoSize;
+            float left = spot.x - 23f, top = spot.y - 16f, w = size + 46f, h = size + 56f;
+            RectTransform panel = Board.Box(wall, "RondoPanel", left, top, w, h, Board.Hex("#3F474C"), 6f, Board.Hex("#1A1F22"), 4f,
+                shadow: new Vector2(4f, 5f), shadowColor: new Color(0f, 0f, 0f, 0.45f));
+            // Hazard stripes across the top
+            RectTransform band = Board.Rect(panel, "Hazard", 4f, 4f, w - 8f, 10f);
+            band.gameObject.AddComponent<RectMask2D>();
+            Bar(band, "Base", 0f, 0f, w - 8f, 10f, Board.Hex("#1A1F22"));
+            for (float x = -10f; x < w; x += 14f) Bar(band, "Stripe", x, -6f, 7f, 24f, UITheme.Gold, 40f);
+            // A darker ring the wheel sits in
+            Board.Ellipse(panel, "Socket", 23f - 6f, 16f - 6f, size + 12f, size + 12f, Board.Hex("#22282B"), Board.Hex("#14181A"), 3f);
+            // Rivets
+            foreach (Vector2 r in new[] { new Vector2(8f, 20f), new Vector2(w - 16f, 20f), new Vector2(8f, h - 16f), new Vector2(w - 16f, h - 16f) })
+                Board.Ellipse(panel, "Rivet", r.x, r.y, 7f, 7f, Board.Hex("#7A8388"), Board.Hex("#1A1F22"), 1.5f);
+            // Name plate
+            RectTransform plate = Board.Box(panel, "Plate", w / 2f - 66f, h - 30f, 132f, 24f, Board.Hex("#14181A"), 3f, Board.Hex("#7A8388"), 1.5f);
+            Board.Text(plate, "Name", "THE RONDO", 8f, 2f, 80f, 20f, 15f, UITheme.Cream, BoardFont.Title, letterSpacing: 1.5f);
+            Board.Text(plate, "From", "DAY 6+", 84f, 6f, 44f, 14f, 10f, UITheme.Brick, bold: true, letterSpacing: 1f);
+
+            // Beacon: a sweeping beam behind, the dome, its glow, and the base
+            float cx = left + w / 2f;
+            beaconSweep = Board.Rect(wall, "BeaconSweep", cx, top - 2f, 1f, 1f);
+            for (int k = 0; k < 2; k++)
+            {
+                RectTransform beam = Board.Rect(beaconSweep, "Beam", -130f, -14f, 260f, 28f);
+                beam.localEulerAngles = new Vector3(0f, 0f, k * 90f);
+                var beamImage = beam.gameObject.AddComponent<RawImage>();
+                beamImage.texture = PoolTexture();
+                beamImage.color = new Color(1f, 0.2f, 0.15f, 0.22f);
+                beamImage.raycastTarget = false;
+            }
+            beaconSweep.SetSiblingIndex(panel.GetSiblingIndex()); // behind the panel
+            beaconGlow = Board.Rect(wall, "BeaconGlow", cx - 40f, top - 42f, 80f, 80f).gameObject.AddComponent<RawImage>();
+            beaconGlow.texture = PoolTexture();
+            beaconGlow.raycastTarget = false;
+            beaconDome = Board.Box(wall, "Beacon", cx - 12f, top - 20f, 24f, 18f, Board.Hex("#7A1E1A"), 12f, Board.Hex("#14181A"), 2f, 0f)
+                .Find("Fill").GetComponent<Image>();
+            Board.Box(wall, "BeaconBase", cx - 18f, top - 4f, 36f, 7f, Board.Hex("#2A2F33"), 2f, Board.Hex("#14181A"), 1.5f);
+
+            Clickable(wall, "RondoHit", left, top - 20f, w, h + 20f, () => Show(RoomLore.Rondo), 0.08f);
+        }
+
+        private void UpdateBeacon(float t, bool still)
+        {
+            if (beaconDome == null) return;
+            IGameView view = GameView.Current;
+            bool awake = view != null && view.CurrentDay >= 6;
+            GameObject banner = GameObject.Find("RondoBanner");
+            bool spinning = banner != null && banner.activeInHierarchy;
+            float speed = spinning ? 900f : 240f;
+            float on = still ? (awake ? 1f : 0.2f) : awake || spinning ? 0.6f + 0.4f * Mathf.Abs(Mathf.Sin(t * (spinning ? 14f : 4f))) : 0.15f + 0.1f * Mathf.Sin(t * 1.2f);
+            beaconDome.color = Color.Lerp(Board.Hex("#5A1814"), Board.Hex("#FF3B2E"), on);
+            beaconGlow.color = new Color(1f, 0.25f, 0.18f, 0.55f * on);
+            beaconSweep.gameObject.SetActive(awake || spinning);
+            if (!still) beaconSweep.localEulerAngles = new Vector3(0f, 0f, -t * speed % 360f);
         }
 
         // ---------- Clickable things ----------
@@ -89,9 +173,9 @@ namespace TDTS.UI
         {
             Color crack = new Color(0f, 0f, 0f, 0.45f);
             // A crack running down from the ceiling, and one by the window
-            Bar(wall, "Crack", 560f, 0f, 2f, 30f, crack, 12f);
-            Bar(wall, "Crack", 553f, 28f, 2f, 22f, crack, -18f);
-            Bar(wall, "Crack", 560f, 46f, 1.5f, 16f, crack, 25f);
+            Bar(wall, "Crack", 542f, 0f, 2f, 30f, crack, 12f);
+            Bar(wall, "Crack", 535f, 28f, 2f, 22f, crack, -18f);
+            Bar(wall, "Crack", 542f, 46f, 1.5f, 16f, crack, 25f);
             Bar(wall, "Crack", 1080f, 250f, 2f, 26f, crack, -30f);
             Bar(wall, "Crack", 1093f, 272f, 1.5f, 18f, crack, 10f);
             // A cobweb in the top-right corner
@@ -328,6 +412,8 @@ namespace TDTS.UI
             bool still = Motion.Off;
             IGameView view = GameView.Current;
             nightAmount = Mathf.MoveTowards(nightAmount, view != null && view.EyesClosed ? 1f : 0f, Time.unscaledDeltaTime / 1.2f);
+
+            UpdateBeacon(t, still);
 
             // The radio's light blinks
             if (radioLed != null) radioLed.GetComponent<Image>().color = Board.Hex("#E0303A", (still || Mathf.Repeat(t, 1.6f) < 0.8f) ? 1f : 0.25f);

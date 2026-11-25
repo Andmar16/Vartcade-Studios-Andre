@@ -282,7 +282,7 @@ namespace TDTS.UI
         private void UpdateOval(float t, bool still)
         {
             if (oval == null || still) return;
-            const float w = 446f, h = 156f;
+            float w = oval.rect.width / Board.S, h = oval.rect.height / Board.S;
             int n = ovalDashes.Count;
             float offset = t * 0.06f;
             for (int i = 0; i < n; i++)

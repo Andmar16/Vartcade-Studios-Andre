@@ -32,6 +32,13 @@ namespace TDTS.UI
         private bool homeSet;
         private float hopStart = -10f, flinchStart = -10f, active;
 
+        /// <summary>Changes the number printed on their suit.</summary>
+        public void SetNumber(int number)
+        {
+            var label = body != null ? body.Find("Seat")?.GetComponent<TMPro.TextMeshProUGUI>() : null;
+            if (label != null) label.text = number.ToString("00");
+        }
+
         /// <summary>A happy little jump (they just got a card).</summary>
         public void Hop() { if (!GameSettings.ReduceMotion) { Lift(); hopStart = Time.unscaledTime; } }
 

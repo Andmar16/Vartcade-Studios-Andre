@@ -48,6 +48,9 @@ namespace TDTS.UI
         public static readonly Note Candle = new Note("candle", Style.Paper, "A CANDLE STUB",
             "Somebody has scratched lines down the side to mark the hours. There are nine left.\n\nIt was lit before you got here.");
 
+        public static readonly Note Rondo = new Note("rondo", Style.Paper, "THE RONDO",
+            "Bolted to the wall with more bolts than it needs. The paint on the wedges is hand-done: PURGE, TORNADO, OUTBREAK, PEACE.\n\nFrom the sixth morning, somebody spins it. Nobody remembers agreeing to that.");
+
         // Hidden ones
         public static readonly Note Mouse = new Note("mouse", Style.Paper, "A MOUSE HOLE",
             "Something small and quick bolts across the floor.\n\nEven the mice are looking for a way down.");
@@ -68,6 +71,6 @@ namespace TDTS.UI
         };
 
         /// <summary>Every note that counts toward "notes found".</summary>
-        public static readonly string[] All = { "radio", "map", "mask", "tally", "photo", "rules", "firstaid", "paper", "tins", "sun", "candle", "mouse", "lamp" };
+        public static readonly string[] All = { "radio", "map", "mask", "tally", "photo", "rules", "firstaid", "paper", "tins", "sun", "candle", "mouse", "lamp", "rondo" };
     }
 }
