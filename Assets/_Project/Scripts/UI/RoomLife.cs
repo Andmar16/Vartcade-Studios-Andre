@@ -38,6 +38,16 @@ namespace TDTS.UI
             public float phase, size;
         }
 
+        private float kickStart = -100f;
+
+        /// <summary>Someone knocked the lamp: it swings wide and slowly settles.</summary>
+        public void Kick()
+        {
+            float since = Time.unscaledTime - kickStart;
+            kickStart = since < 2f ? kickStart : Time.unscaledTime; // knocking it mid-swing doesn't restart it
+            flickerUntil = Time.unscaledTime + 0.4f;
+        }
+
         private static readonly Vector2 Ceiling = new Vector2(639.5f, 0f);
 
         public void Build(RectTransform board)
@@ -190,6 +200,8 @@ namespace TDTS.UI
 
             // Lamp: a slow sway with a second, smaller swing mixed in
             float angle = still ? 0f : Mathf.Sin(t * 0.9f) * 2.2f + Mathf.Sin(t * 2.3f + 1f) * 0.6f;
+            float since = t - kickStart;
+            if (!still && since < 12f) angle += 16f * Mathf.Exp(-since * 0.45f) * Mathf.Sin(since * 2.6f); // knocked: a big swing that dies down
             if (glowRig != null) glowRig.localEulerAngles = new Vector3(0f, 0f, angle);
             if (lampRig != null) lampRig.localEulerAngles = new Vector3(0f, 0f, angle);
 

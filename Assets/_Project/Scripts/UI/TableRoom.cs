@@ -56,7 +56,8 @@ namespace TDTS.UI
             if (canvas == null) { enabled = false; return; }
             Transform root = canvas.rootCanvas.transform;
             BuildRoom(root);
-            gameObject.AddComponent<RoomLife>().Build(board); // the lamp sways, dust drifts, birds fly past
+            gameObject.AddComponent<RoomProps>().Build(board); // the story in the room: radio, map, notes to find
+            gameObject.AddComponent<RoomLife>().Build(board);  // the lamp sways, dust drifts, birds fly past
             gameObject.AddComponent<RondoOverlay>(); // board 07: the Rondo spin and result
             gameObject.AddComponent<TableInput>();   // drag, trade picker, focus view, Night pause
             LayOutTable(root);
