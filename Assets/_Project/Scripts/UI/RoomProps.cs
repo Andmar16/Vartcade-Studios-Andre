@@ -47,10 +47,12 @@ namespace TDTS.UI
             BuildRadio();
             BuildRondoPanel();
             // The map, mask, tally and photo moved along the wall to give the Rondo its place
-            Moved(BuildMap, 676f - 0.92f * 296f, 14f - 0.92f * 26f, 0.92f);
-            Moved(BuildGasMask, 94f, 0f);
-            Moved(BuildTally, 176f, -8f);
-            Moved(BuildPhoto, -6f, 32f);
+            // Fewer things on the open wall: the mask hangs inside the shelf, the photo stands on it,
+            // the map lies open on the table, the tally marks sit above the window
+            Moved(wall, BuildGasMask, 222f - 0.85f * 462f, 86f - 0.85f * 22f, 0.85f);
+            Moved(wall, BuildPhoto, 210f - 0.85f * 722f, 186f - 0.85f * 92f, 0.85f);
+            Moved(table, BuildMap, 792f - 0.62f * 296f, 350f - 0.62f * 26f, 0.62f);
+            Moved(wall, BuildTally, 176f, -8f);
             BuildRules();
             BuildFirstAid();
             BuildMouseHole();
@@ -62,12 +64,12 @@ namespace TDTS.UI
         }
 
         /// <summary>Builds a prop inside a group shifted (and scaled) along the wall.</summary>
-        private void Moved(Action build, float dx, float dy, float scale = 1f)
+        private void Moved(RectTransform parent, Action build, float dx, float dy, float scale = 1f)
         {
             RectTransform home = wall;
-            RectTransform group = Board.Rect(home, "Moved", dx, dy, 1280f, 720f);
+            RectTransform group = Board.Rect(parent, "Moved", dx, dy, 1280f, 720f);
             group.localScale = new Vector3(scale, scale, 1f);
-            wall = group;
+            wall = group; // the prop builders draw into "wall"
             build();
             wall = home;
         }

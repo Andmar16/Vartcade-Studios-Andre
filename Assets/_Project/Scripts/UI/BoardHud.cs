@@ -535,6 +535,7 @@ namespace TDTS.UI
             // Big body at (-2,18), scale .78, origin top centre
             Motion.Centre(portrait);
             portraitPuppet = Puppet.Create(window, new Vector2((-2f + 62f) / 120f, 1f - (18f + 148f * 0.78f) / 120f), seat, 148f * 0.78f * Board.S, big: true);
+            portraitPuppet.HideNumber(); // the YOU tag says who it is
             RectTransform you = Board.Box(board, "You", 54f, 668f, 44f, 19.6f, UITheme.Gold, 4f);
             Board.Text(you, "Label", "YOU", 0f, 0f, 44f, 19.6f, 12f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Center);
         }

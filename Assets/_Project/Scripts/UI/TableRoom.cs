@@ -26,13 +26,13 @@ namespace TDTS.UI
 
         // Seats by "seats after you" (1 = left, 2 = across, 3 = right): board puppet box left/top, big body or thin
         // Seated around the table (design feedback, Nov 25): one on each side, the big one at the head under the lamp
-        private static readonly (float left, float top, bool big)[] SeatBox = { (0, 0, false), (138f, 399f, false), (578f, 168f, true), (1048f, 399f, false) };
+        private static readonly (float left, float top, bool big)[] SeatBox = { (0, 0, false), (103f, 339f, false), (578f, 168f, true), (1083f, 339f, false) };
         // Their "Name · N cards" tags
         // Each player's cards lie on the table right in front of them
-        public static readonly Vector2[] TagAt = { Vector2.zero, new Vector2(248f, 414f), new Vector2(574f, 345f), new Vector2(920f, 414f) };
+        public static readonly Vector2[] TagAt = { Vector2.zero, new Vector2(248f, 414f), new Vector2(470f, 345f), new Vector2(920f, 414f) };
 
         private IGameView view;
-        private RectTransform board, seats, spotlight, lampGlow;
+        private RectTransform board, seats, seatsFront, spotlight, lampGlow;
         private RawImage windowSky;
         private RectTransform windowSun;
         private Image windowMoon, nightTint, edge, fill;
@@ -108,6 +108,21 @@ namespace TDTS.UI
             glow.raycastTarget = false;
 
             seats = Board.Rect(board, "Seats", 0f, 0f, 1280f, 720f);
+            // The players at the sides sit on stools beside the table, not in mid-air
+            foreach (int side in new[] { 1, 3 })
+            {
+                var s = SeatBox[side];
+                float cx = s.left + 47f, foot = s.top + 140f * 1.15f;
+                var floorShadow = Board.Rect(seats, "StoolShadow", cx - 56f, foot + 48f, 112f, 16f).gameObject.AddComponent<RawImage>();
+                floorShadow.texture = PoolTexture();
+                floorShadow.color = new Color(0f, 0f, 0f, 0.5f);
+                floorShadow.raycastTarget = false;
+                Board.Box(seats, "StoolLeg", cx - 34f, foot, 7f, 56f, Board.Hex("#3A281D"), 2f, Dark, 2f);
+                Board.Box(seats, "StoolLeg", cx + 27f, foot, 7f, 56f, Board.Hex("#3A281D"), 2f, Dark, 2f);
+                Board.Box(seats, "StoolBar", cx - 30f, foot + 34f, 60f, 5f, Board.Hex("#3A281D"), 1f, Dark, 1.5f);
+                Board.Box(seats, "StoolSeat", cx - 46f, foot - 6f, 92f, 12f, Board.Hex("#5A3E2B"), 4f, Dark, 2.5f);
+            }
+            seatsFront = Board.Rect(board, "SeatedPlayers", 0f, 0f, 1280f, 720f);
             spotlight = Board.Rect(board, "Spotlight", 0f, 0f, 300f, 420f);
             var spot = spotlight.gameObject.AddComponent<RawImage>();
             spot.texture = PoolTexture();
@@ -122,7 +137,7 @@ namespace TDTS.UI
             tableImage.texture = tableDay;
             tableImage.raycastTarget = false;
             edge = Board.Box(board, "Edge", 289f, 322f, 702f, 14f, Board.Hex("#2A1C15"), 3f).GetComponent<Image>();
-            DashedOval(board, 430f, 372f, 420f, 196f, new Color(244f / 255f, 233f / 255f, 216f / 255f, 0.18f));
+            DashedOval(board, 430f, 362f, 420f, 196f, new Color(244f / 255f, 233f / 255f, 216f / 255f, 0.18f));
 
             // Lamp in front of the wall and the table
             Plain(board, "Cord", 638f, 0f, 3f, 70f, Dark);
@@ -132,13 +147,13 @@ namespace TDTS.UI
             // 03-4: draw pile at 520,400 (backs at 0,0 / 4,-4 / 8,-8) and its label; the Rondo label
             for (int i = 0; i < 3; i++)
             {
-                RectTransform back = Board.Rect(board, "PileCard", 603f + 4f * i, 456f - 4f * i, 74f, 104f);
+                RectTransform back = Board.Rect(board, "PileCard", 613f + 4f * i, 426f - 4f * i, 74f, 104f);
                 CardFace.DrawBack(back, null, 74f, 104f);
                 back.pivot = new Vector2(0.5f, 0.5f);
                 back.anchoredPosition += new Vector2(37f * Board.S, -52f * Board.S);
                 back.localEulerAngles = new Vector3(0f, 0f, (i - 1) * 3f); // a slightly messy stack
             }
-            pileLabel = Board.Text(board, "PileLabel", "Draw pile", 580f, 562f, 130f, 14f, 12f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Top);
+            pileLabel = Board.Text(board, "PileLabel", "Draw pile", 590f, 532f, 130f, 14f, 12f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Top);
             // The Rondo has its own panel on the wall (RoomProps), not a spot on the table
 
             // 04-1: rgba(20,50,60,.45) over everything, a vignette (ellipse at 50% 85%, clear to 30%, .55 at the
@@ -257,7 +272,7 @@ namespace TDTS.UI
             var s = SeatBox[Mathf.Clamp(seatsAfterYou, 1, 3)];
             float w = s.big ? 124f : 94f, h = s.big ? 148f : 140f;
             Vector2 foot = new Vector2((s.left + w / 2f) / 1280f, 1f - (s.top + h * 1.15f) / 720f);
-            return Puppet.Create(seats, foot, seatNumber, h * 1.15f * Board.S, s.big);
+            return Puppet.Create(seatsFront, foot, seatNumber, h * 1.15f * Board.S, s.big); // in front of the stools
         }
 
         // ---------- Live state ----------
@@ -345,7 +360,7 @@ namespace TDTS.UI
                     Transform pile = cluster.Find("DrawPile");
                     if (pile != null)
                     {
-                        PlaceOnBoard((RectTransform)pile, 600f, 448f, 90f, 114f);
+                        PlaceOnBoard((RectTransform)pile, 610f, 418f, 90f, 114f);
                         foreach (Graphic g in pile.GetComponentsInChildren<Graphic>(true))
                             if (g.transform != pile) g.gameObject.SetActive(false);
                         Image hit = pile.GetComponent<Image>();

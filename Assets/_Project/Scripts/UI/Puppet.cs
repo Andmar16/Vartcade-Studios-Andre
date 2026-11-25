@@ -39,6 +39,13 @@ namespace TDTS.UI
             if (label != null) label.text = number.ToString("00");
         }
 
+        /// <summary>No number on the suit (your own portrait).</summary>
+        public void HideNumber()
+        {
+            var label = body != null ? body.Find("Seat")?.GetComponent<TMPro.TextMeshProUGUI>() : null;
+            if (label != null) label.text = "";
+        }
+
         /// <summary>A happy little jump (they just got a card).</summary>
         public void Hop() { if (!GameSettings.ReduceMotion) { Lift(); hopStart = Time.unscaledTime; } }
 
