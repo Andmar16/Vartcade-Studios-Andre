@@ -185,7 +185,7 @@ namespace TDTS.UI
             face.pivot = new Vector2(0.5f, 0.5f);
             face.anchoredPosition += new Vector2(width / 2f * Board.S, -height / 2f * Board.S);
 
-            Image hit = face.GetComponent<Image>() ?? face.gameObject.AddComponent<Image>();
+            Image hit = face.gameObject.Ensure<Image>();
             if (hit.sprite == null && hit.color.a <= 0f) hit.color = new Color(0f, 0f, 0f, 0f);
             hit.raycastTarget = true;
             var button = face.gameObject.AddComponent<Button>();

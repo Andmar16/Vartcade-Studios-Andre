@@ -28,7 +28,7 @@ namespace TDTS.UI
 
         public static void Attach(GameObject slot, int handIndex)
         {
-            var drag = slot.GetComponent<CardDrag>() ?? slot.AddComponent<CardDrag>();
+            var drag = slot.Ensure<CardDrag>();
             drag.index = handIndex;
         }
 
@@ -124,7 +124,7 @@ namespace TDTS.UI
 
         private void SetSlotFaded(bool faded)
         {
-            var group = GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
+            var group = gameObject.Ensure<CanvasGroup>();
             group.alpha = faded ? 0.35f : 1f;
         }
 

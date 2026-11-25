@@ -34,7 +34,7 @@ namespace TDTS.UI
             float delay = Mathf.Min(madeThisFrame++, 6) * 0.05f;
             face.localScale = new Vector3(0.85f, 0.85f, 1f);
             face.anchoredPosition = home + new Vector2(0f, -16f * Board.S);
-            CanvasGroup g = GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
+            CanvasGroup g = gameObject.Ensure<CanvasGroup>();
             enterUntil = Time.unscaledTime + delay;
             Motion.FadeIn(g, 0.2f, delay);
         }

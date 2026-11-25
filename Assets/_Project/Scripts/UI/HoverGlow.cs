@@ -24,7 +24,7 @@ namespace TDTS.UI
         /// <summary>Adds a white glow behind target. grow/lift make it bigger and raise it while hovered (cards).</summary>
         public static HoverGlow Add(GameObject target, float grow = 1f, float lift = 0f, float spread = 0.35f)
         {
-            var hg = target.GetComponent<HoverGlow>() ?? target.AddComponent<HoverGlow>();
+            var hg = target.Ensure<HoverGlow>();
             hg.grow = grow;
             hg.lift = lift;
             hg.rect = (RectTransform)target.transform;

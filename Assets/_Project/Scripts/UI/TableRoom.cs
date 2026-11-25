@@ -386,14 +386,14 @@ namespace TDTS.UI
                 PlaceOnBoard((RectTransform)buttonRow, 1280f - 24f - 170f, 380f, 170f, 316f);
                 var horizontal = buttonRow.GetComponent<HorizontalLayoutGroup>();
                 if (horizontal != null) DestroyImmediate(horizontal);
-                var column = buttonRow.GetComponent<VerticalLayoutGroup>() ?? buttonRow.gameObject.AddComponent<VerticalLayoutGroup>();
+                var column = buttonRow.gameObject.Ensure<VerticalLayoutGroup>();
                 column.spacing = 10f * Board.S;
                 column.childAlignment = TextAnchor.LowerRight;
                 column.childControlWidth = column.childControlHeight = true;
                 column.childForceExpandWidth = column.childForceExpandHeight = false;
                 foreach (Transform button in buttonRow)
                 {
-                    var size = button.GetComponent<LayoutElement>() ?? button.gameObject.AddComponent<LayoutElement>();
+                    var size = button.gameObject.Ensure<LayoutElement>();
                     size.preferredHeight = 66f * Board.S;
                     size.preferredWidth = 170f * Board.S;
                     size.flexibleWidth = 0f;

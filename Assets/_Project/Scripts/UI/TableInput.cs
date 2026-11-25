@@ -80,7 +80,7 @@ namespace TDTS.UI
         private IEnumerator BlurBehind(RawImage target)
         {
             RectTransform mine = overlay;
-            var group = overlay.GetComponent<CanvasGroup>() ?? overlay.gameObject.AddComponent<CanvasGroup>();
+            var group = overlay.gameObject.Ensure<CanvasGroup>();
             group.alpha = 0f;
             yield return new WaitForEndOfFrame();
             Texture2D shot = ScreenCapture.CaptureScreenshotAsTexture();

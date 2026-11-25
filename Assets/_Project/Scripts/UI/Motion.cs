@@ -99,7 +99,7 @@ namespace TDTS.UI
         {
             if (r == null) return;
             Vector3 end = r.localScale;
-            CanvasGroup g = r.GetComponent<CanvasGroup>() ?? r.gameObject.AddComponent<CanvasGroup>();
+            CanvasGroup g = r.gameObject.Ensure<CanvasGroup>();
             Run(duration, t =>
             {
                 float s = Mathf.LerpUnclamped(from, 1f, OutBack(t));
@@ -121,7 +121,7 @@ namespace TDTS.UI
             if (r == null) return;
             Vector2 end = r.anchoredPosition;
             Vector3 rot = r.localEulerAngles;
-            CanvasGroup g = r.GetComponent<CanvasGroup>() ?? r.gameObject.AddComponent<CanvasGroup>();
+            CanvasGroup g = r.gameObject.Ensure<CanvasGroup>();
             Run(duration, t =>
             {
                 float e = OutBack(t, 2f);
@@ -137,7 +137,7 @@ namespace TDTS.UI
             if (r == null) return;
             Vector2 end = r.anchoredPosition;
             Vector3 scale = r.localScale;
-            CanvasGroup g = r.GetComponent<CanvasGroup>() ?? r.gameObject.AddComponent<CanvasGroup>();
+            CanvasGroup g = r.gameObject.Ensure<CanvasGroup>();
             Run(duration, t =>
             {
                 float e = OutBack(t);

@@ -114,7 +114,7 @@ namespace TDTS.UI
 
         private static void Fill(RectTransform rect, Color color, float radius)
         {
-            Image image = rect.gameObject.GetComponent<Image>() ?? rect.gameObject.AddComponent<Image>();
+            Image image = rect.gameObject.Ensure<Image>();
             if (radius > 0.01f) Rounded(image, color, radius * S);
             else image.color = color;
             image.raycastTarget = false;
@@ -232,7 +232,7 @@ namespace TDTS.UI
             face.pivot = new Vector2(0.5f, 0.5f);
             face.anchoredPosition += new Vector2(width / 2f * S, -height / 2f * S);
 
-            Image hit = face.GetComponent<Image>() ?? face.gameObject.AddComponent<Image>();
+            Image hit = face.gameObject.Ensure<Image>();
             hit.raycastTarget = true;
             var button = face.gameObject.AddComponent<Button>();
             button.transition = Selectable.Transition.None;
@@ -251,7 +251,7 @@ namespace TDTS.UI
             float size, UnityEngine.Events.UnityAction onClick, float radius = 6f, Color? border = null, float borderWidth = 0f)
         {
             RectTransform box = Box(parent, text, left, top, width, height, fill, radius, border, borderWidth);
-            Image hit = box.GetComponent<Image>() ?? box.gameObject.AddComponent<Image>();
+            Image hit = box.gameObject.Ensure<Image>();
             hit.raycastTarget = true;
             var button = box.gameObject.AddComponent<Button>();
             button.transition = Selectable.Transition.ColorTint;

@@ -98,7 +98,7 @@ namespace TDTS.UI
             BuildBlackout(); // built now, so pop-ups made later (pickers, banners) sit above it
 
             HandController hand = FindAnyObjectByType<HandController>();
-            if (hand != null) handGroup = hand.GetComponent<CanvasGroup>() ?? hand.gameObject.AddComponent<CanvasGroup>();
+            if (hand != null) handGroup = hand.gameObject.Ensure<CanvasGroup>();
 
             view.OnStateChanged += HandleStateChanged;
             lastHand = HandNames();

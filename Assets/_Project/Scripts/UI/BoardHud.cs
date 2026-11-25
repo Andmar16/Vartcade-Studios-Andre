@@ -486,7 +486,7 @@ namespace TDTS.UI
                 RectTransform box = kindBoxes[i];
                 Vector2 home = kindHome[i];
                 Vector2 tucked = new Vector2(-72f * Board.S - (home.x - kindHome[0].x), 0f) + home;
-                CanvasGroup g = box.GetComponent<CanvasGroup>() ?? box.gameObject.AddComponent<CanvasGroup>();
+                CanvasGroup g = box.gameObject.Ensure<CanvasGroup>();
                 bool opening = kindsOpen, last = i == kindBoxes.Count - 1;
                 float delay = opening ? i * 0.06f : (kindBoxes.Count - 1 - i) * 0.04f;
                 Motion.Run(opening ? 0.32f : 0.2f, t =>

@@ -21,7 +21,7 @@ namespace TDTS.UI
 
         public static CardMotion On(GameObject go)
         {
-            var m = go.GetComponent<CardMotion>() ?? go.AddComponent<CardMotion>();
+            var m = go.Ensure<CardMotion>();
             m.rect = (RectTransform)go.transform;
             m.hover = go.GetComponent<HoverGlow>();
             return m;

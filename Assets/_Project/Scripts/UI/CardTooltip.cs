@@ -29,7 +29,7 @@ namespace TDTS.UI
 
         public static CardTooltip Attach(GameObject target, Func<CardData> getCard, Func<bool> backKnown)
         {
-            var tooltip = target.GetComponent<CardTooltip>() ?? target.AddComponent<CardTooltip>();
+            var tooltip = target.Ensure<CardTooltip>();
             tooltip.getCard = getCard;
             tooltip.backKnown = backKnown;
             return tooltip;
