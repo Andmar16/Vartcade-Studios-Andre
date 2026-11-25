@@ -96,6 +96,8 @@ namespace TDTS.UI
             Apply();
         }
 
+        private float idlePhase = -1f;
+
         private void Apply()
         {
             if (rect == null) return;
@@ -103,8 +105,13 @@ namespace TDTS.UI
             float h = hover != null ? hover.HoverAmount : 0f;
             Vector2 lift = hover != null ? hover.CurrentLift : Vector2.zero;
             float grow = hover != null ? hover.CurrentGrow : 1f;
-            rect.anchoredPosition = basePos + lift;
-            rect.localEulerAngles = new Vector3(0f, 0f, Mathf.LerpAngle(baseRot, 0f, h)); // straightens when hovered
+            // At rest the cards float a little, each to its own rhythm, so the hand never looks frozen
+            if (idlePhase < 0f) idlePhase = UnityEngine.Random.Range(0f, 6.28f);
+            float idle = Motion.Off ? 0f : 1f - h, phase = idlePhase, t = Time.unscaledTime;
+            Vector2 drift = new Vector2(0f, Mathf.Sin(t * 1.3f + phase) * 3f * Board.S * idle);
+            float sway = Mathf.Sin(t * 0.8f + phase * 1.3f) * 0.9f * idle;
+            rect.anchoredPosition = basePos + lift + drift;
+            rect.localEulerAngles = new Vector3(0f, 0f, Mathf.LerpAngle(baseRot, 0f, h) + sway); // straightens when hovered
             float s = baseScale * grow * dealScale;
             rect.localScale = new Vector3(s * flip, s, 1f);
         }

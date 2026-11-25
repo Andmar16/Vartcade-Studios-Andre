@@ -269,6 +269,13 @@ namespace TDTS.UI
             RefreshTradePrompt();
             nightHelp.gameObject.SetActive(view.IsLocalTurn && view.CurrentState == GameState.NightPhase);
             if (portraitPuppet != null) portraitPuppet.EyesClosed = view.EyesClosed && !view.IsLocalTurn;
+            if (portraitPuppet != null) portraitPuppet.Active = view.IsLocalTurn && !view.EyesClosed;
+            // Your turn: your portrait's gold ring breathes
+            if (portrait != null)
+            {
+                float p = view.IsLocalTurn ? Motion.Pulse(3.2f, 0.04f) : 1f;
+                portrait.localScale = new Vector3(p, p, 1f);
+            }
         }
 
         // ---------- Day counter: a paper calendar (design feedback, Nov 25) ----------
@@ -526,6 +533,7 @@ namespace TDTS.UI
             int seat = 1;
             for (int i = 0; i < view.Players.Count; i++) if (view.Players[i] == view.LocalPlayer) seat = i + 1;
             // Big body at (-2,18), scale .78, origin top centre
+            Motion.Centre(portrait);
             portraitPuppet = Puppet.Create(window, new Vector2((-2f + 62f) / 120f, 1f - (18f + 148f * 0.78f) / 120f), seat, 148f * 0.78f * Board.S, big: true);
             RectTransform you = Board.Box(board, "You", 54f, 668f, 44f, 19.6f, UITheme.Gold, 4f);
             Board.Text(you, "Label", "YOU", 0f, 0f, 44f, 19.6f, 12f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Center);

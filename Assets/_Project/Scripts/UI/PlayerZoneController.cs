@@ -157,8 +157,15 @@ namespace TDTS.UI
 
             if (boardSpot != null) Destroy(boardSpot.gameObject);
             boardSpot = Board.Rect(transform, "BoardSpot", 0f, 0f, 200f, 104f);
+            Motion.Centre(boardSpot);
             // Their pile of cards bounces when it grows or shrinks; their turn starting pops the tag
             bool changed = spotCount >= 0 && hand.Count != spotCount, turnStarts = active && !spotActive && spotCount >= 0;
+            // Their puppet reacts: a hop for a card gained, a flinch for one lost
+            if (changed && puppet != null && TableRoom.Current != null)
+            {
+                if (hand.Count > spotCount) puppet.Hop();
+                else puppet.Flinch();
+            }
             spotCount = hand.Count;
             spotActive = active;
             if (changed || turnStarts) Motion.Punch(Motion.Centre(boardSpot), changed ? 0.16f : 0.1f, 0.45f);
@@ -203,7 +210,27 @@ namespace TDTS.UI
             puppet.EyesClosed = v.EyesClosed;
             // Board 05-2: the active player thinks ("...") while you wait
             puppet.Thinking = TableRoom.Current != null && v.ActivePlayer == GetPlayer() && !v.IsLocalTurn && v.CurrentState == GameState.DayPhase && !v.EyesClosed;
+            if (TableRoom.Current == null) return;
+
+            // Their turn: they bob and think. Everyone else watches whoever is playing (you: they look down at you)
+            PlayerData me = GetPlayer();
+            puppet.Active = v.ActivePlayer == me && !v.EyesClosed;
+            if (v.ActivePlayer == null || v.ActivePlayer == me) puppet.LookTarget = null;
+            else if (v.IsLocalTurn) puppet.LookTarget = TableRoom.Current.BoardRect.TransformPoint(new Vector3(0f, -TableRoom.Current.BoardRect.rect.height * 0.45f, 0f));
+            else
+            {
+                foreach (PlayerZoneController zone in FindObjectsByType<PlayerZoneController>(FindObjectsSortMode.None))
+                    if (zone.GetPlayer() == v.ActivePlayer && zone.puppet != null)
+                        puppet.LookTarget = zone.puppet.transform.TransformPoint(((RectTransform)zone.puppet.transform).rect.center + new Vector2(0f, 60f));
+            }
+
+            // Their cards on the table sway a little, never quite still
+            if (boardSpot != null && !GameSettings.ReduceMotion)
+                boardSpot.localEulerAngles = new Vector3(0f, 0f, Mathf.Sin(Time.unscaledTime * 0.9f + spotPhase) * 1.2f);
         }
+
+        private float spotPhaseValue = -1f;
+        private float spotPhase => spotPhaseValue >= 0f ? spotPhaseValue : (spotPhaseValue = Random.Range(0f, 6.28f));
 
         // Highlights stay a little see-through, like the panel itself
         private Color Glass(Color c) => new Color(c.r, c.g, c.b, Mathf.Max(normalColor.a, 0.8f));

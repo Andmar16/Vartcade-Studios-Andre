@@ -21,6 +21,30 @@ namespace TDTS.UI
 
         public bool EyesClosed { get; set; }
 
+        /// <summary>Their turn: they bob and tilt their head, thinking it over.</summary>
+        public bool Active { get; set; }
+
+        /// <summary>Where they look (world point). Null: they follow your pointer.</summary>
+        public Vector3? LookTarget { get; set; }
+
+        private RectTransform root, mouth;
+        private Vector2 headHome, rootHome;
+        private bool homeSet;
+        private float hopStart = -10f, flinchStart = -10f, active;
+
+        /// <summary>A happy little jump (they just got a card).</summary>
+        public void Hop() { if (!GameSettings.ReduceMotion) { Lift(); hopStart = Time.unscaledTime; } }
+
+        /// <summary>A startled shake with a gasp (they just lost a card).</summary>
+        public void Flinch() { if (!GameSettings.ReduceMotion) { Lift(); flinchStart = Time.unscaledTime; } }
+
+        // The puppet's own spot, noted when a hop or flinch starts (something else may have placed it)
+        private void Lift()
+        {
+            if (!homeSet) rootHome = root.anchoredPosition;
+            homeSet = true;
+        }
+
         private RectTransform bubble;
         private bool big;
 
@@ -71,6 +95,7 @@ namespace TDTS.UI
         {
             phase = seat * 1.7f;
             this.big = big;
+            this.root = root;
             Color skin = Skins[(seat + 1) % Skins.Length];
             Color hair = Hair[seat % Hair.Length];
 
@@ -98,6 +123,13 @@ namespace TDTS.UI
             Board.Box(head, "Mouth", (big ? 24.32f : 21.28f) + 3f, (big ? 46.08f : 40.32f) + 3f, big ? 16.64f : 14.56f, 3f, Outline, 1.5f);
 
             nextBlink = Time.unscaledTime + Random.Range(1.5f, 4f);
+            mouth = (RectTransform)head.Find("Mouth");
+            if (mouth != null) mouth.pivot = new Vector2(0.5f, 0.5f);
+            if (mouth != null) mouth.anchoredPosition += new Vector2(mouth.sizeDelta.x / 2f, -mouth.sizeDelta.y / 2f);
+            headHome = head.anchoredPosition;
+            head.pivot = new Vector2(0.5f, 0.5f);
+            head.anchoredPosition += new Vector2(head.sizeDelta.x / 2f, -head.sizeDelta.y / 2f);
+            headHome = head.anchoredPosition;
         }
 
         private void Update()
@@ -106,7 +138,31 @@ namespace TDTS.UI
             bool still = GameSettings.ReduceMotion;
 
             float breath = still ? 0f : Mathf.Sin(t * 1.6f + phase);
-            body.localScale = new Vector3(1f, 1f + breath * 0.015f, 1f);
+            active = Mathf.MoveTowards(active, Active && !still ? 1f : 0f, Time.unscaledDeltaTime * 3f);
+            body.localScale = new Vector3(1f, 1f + breath * 0.015f + active * 0.03f * Mathf.Sin(t * 5f + phase), 1f);
+
+            // Their turn: the head bobs and tilts side to side; idle heads drift a touch
+            float tilt = still ? 0f : Mathf.Sin(t * 0.7f + phase) * 2f + active * Mathf.Sin(t * 2.2f + phase) * 7f;
+            float bob = active * Mathf.Abs(Mathf.Sin(t * 4.4f + phase)) * 5f * Board.S;
+
+            // Hop: up and back down in 0.45 s with a squash on landing
+            float hop = 0f, squash = 0f;
+            float ht = (t - hopStart) / 0.45f;
+            if (ht >= 0f && ht < 1f) { hop = Mathf.Sin(ht * Mathf.PI) * 26f * Board.S; squash = ht > 0.8f ? Mathf.Sin((ht - 0.8f) / 0.2f * Mathf.PI) * 0.08f : 0f; }
+            // Flinch: a shake that dies away, head thrown back, mouth an "O"
+            float shake = 0f, gasp = 0f;
+            float ft = (t - flinchStart) / 0.6f;
+            if (ft >= 0f && ft < 1f) { shake = Mathf.Sin(ft * Mathf.PI * 7f) * (1f - ft) * 7f * Board.S; gasp = 1f - ft; tilt += (1f - ft) * 12f; }
+
+            if (homeSet)
+            {
+                root.anchoredPosition = rootHome + new Vector2(shake, hop);
+                if ((ht < 0f || ht >= 1f) && (ft < 0f || ft >= 1f)) { root.anchoredPosition = rootHome; homeSet = false; }
+            }
+            body.localScale = new Vector3(body.localScale.x * (1f + squash), body.localScale.y * (1f - squash), 1f);
+            head.anchoredPosition = headHome + new Vector2(0f, bob);
+            head.localEulerAngles = new Vector3(0f, 0f, tilt);
+            if (mouth != null) mouth.localScale = new Vector3(1f - gasp * 0.4f, 1f + gasp * 2.2f, 1f);
 
             if (t >= nextBlink)
             {
@@ -117,7 +173,12 @@ namespace TDTS.UI
             leftEye.localScale = rightEye.localScale = new Vector3(EyesClosed ? 1.6f : 1f, open, 1f);
 
             Vector2 look = Vector2.zero;
-            if (Mouse.current != null && !EyesClosed && !still)
+            if (LookTarget.HasValue && !EyesClosed && !still)
+            {
+                Vector3 local = root.InverseTransformPoint(LookTarget.Value) - root.InverseTransformPoint(head.position);
+                look = Vector2.ClampMagnitude((Vector2)local / 120f, 1f);
+            }
+            else if (Mouse.current != null && !EyesClosed && !still)
             {
                 Vector2 screen = RectTransformUtility.WorldToScreenPoint(null, head.position);
                 look = Vector2.ClampMagnitude((Mouse.current.position.ReadValue() - screen) / 300f, 1f);
