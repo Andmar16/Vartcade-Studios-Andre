@@ -74,7 +74,16 @@ namespace TDTS.UI
             RectTransform wheel = Board.Rect(holder, "Wheel", 16f, 16f, 420f, 420f);
             wheel.pivot = new Vector2(0.5f, 0.5f);
             wheel.anchoredPosition += new Vector2(210f * Board.S, -210f * Board.S);
-            BuildSlices(wheel);
+            // The design team's painted wheel when it's in the project, so this spin matches the one on the wall
+            Sprite face = ArtKit.Get("Wheel/wheel_face");
+            if (face != null)
+            {
+                var art = Board.Rect(wheel, "Face", -18f, -18f, 456f, 456f).gameObject.AddComponent<Image>();
+                art.sprite = face;
+                art.preserveAspect = true;
+                art.raycastTarget = false;
+            }
+            else BuildSlices(wheel);
 
             // Hub 580,300 80x80 (+5 border gold), pointer 598,96 (44 wide, 44 down), both above the wheel
             RectTransform hub = Board.Ellipse(root, "Hub", 575f, 295f, 90f, 90f, UITheme.Charcoal, UITheme.Gold, 5f);
@@ -93,7 +102,8 @@ namespace TDTS.UI
             group.alpha = 1f;
             holder.localScale = Vector3.one;
 
-            float target = SliceMiddle((int)result) * 360f + 360f * 5f;
+            float middle = face != null ? ((int)result + 0.5f) / 8f : SliceMiddle((int)result); // the painted wheel has 8 equal wedges
+            float target = middle * 360f + 360f * 5f;
             float spin = Mathf.Max(3f, RondoDial.SpinSeconds);
             for (float t = 0f; t < 1f; t += Time.deltaTime / spin)
             {
