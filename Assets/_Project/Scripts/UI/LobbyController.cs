@@ -50,7 +50,7 @@ namespace TDTS.UI
             BuildRoom();
             BuildJoinView();
             BuildRoomView();
-            statusText = Board.Text(board, "Status", "Host a table, or type the code a friend gives you.", 0f, 696f, 1280f, 16f, 12f, Muted,
+            statusText = Board.Text(board, "Status", "Pick a public table, press Quick play, or type the code a friend gives you.", 0f, 696f, 1280f, 16f, 12f, Muted,
                 align: TextAlignmentOptions.Top);
             Refresh();
         }
@@ -70,6 +70,31 @@ namespace TDTS.UI
             SetBusy(true);
             await sessions.HostAsync(nameField.text);
             SetBusy(false);
+        }
+
+        private async void HostPublic()
+        {
+            if (busy) return;
+            SetBusy(true);
+            await sessions.HostAsync(nameField.text, isPublic: true);
+            SetBusy(false);
+        }
+
+        private async void QuickPlay()
+        {
+            if (busy) return;
+            SetBusy(true);
+            await sessions.QuickPlayAsync(nameField.text);
+            SetBusy(false);
+        }
+
+        private async void JoinPublic(string sessionId)
+        {
+            if (busy) return;
+            SetBusy(true);
+            await sessions.JoinPublicAsync(sessionId, nameField.text);
+            SetBusy(false);
+            if (!sessions.InSession) RefreshTables(false); // it may have filled up or started
         }
 
         private async void Join()
@@ -110,6 +135,7 @@ namespace TDTS.UI
         private void SetBusy(bool value)
         {
             busy = value;
+            joinButtons.RemoveAll(b => b == null); // the public list rebuilds its JOIN buttons
             foreach (Button b in joinButtons) b.interactable = !value;
         }
 
@@ -143,28 +169,82 @@ namespace TDTS.UI
             Board.Text(joinView, "Title", "PLAY ONLINE", 40f, 47f, 600f, 44f, 44f, UITheme.Cream, BoardFont.Title, letterSpacing: 1f);
             joinButtons.Add(Board.Poster(joinView, "‹ MENU", 1240f - 120f, 40f, 120f, 44f, Slate, UITheme.Cream, 18f, -1f, BackToMenu, shadow: false));
 
-            // The card: cream, 4 px charcoal border, radius 10, 400 wide (like the join code card)
-            RectTransform card = Board.Box(joinView, "Card", 440f, 150f, 400f, 330f, UITheme.Cream, 10f, Ink, 4f);
+            // Left: the Play online card (name, quick play, host, join by code, offline)
+            RectTransform card = Board.Box(joinView, "Card", 80f, 140f, 420f, 430f, UITheme.Cream, 10f, Ink, 4f);
             Board.Text(card, "NameLabel", "YOUR NAME", 24f, 20f, 300f, 14f, 11f, UITheme.Brick, bold: true, letterSpacing: 1f);
-            nameField = Input(card, 24f, 38f, 352f, 40f, "Type your name", 16);
+            nameField = Input(card, 24f, 38f, 372f, 40f, "Type your name", 16);
             nameField.text = SessionManager.SavedPlayerName;
-            joinButtons.Add(Board.Poster(card, "HOST A GAME", 24f, 92f, 352f, 56f, UITheme.Brick, UITheme.Cream, 26f, -1f, Host));
+            joinButtons.Add(Board.Poster(card, "QUICK PLAY", 24f, 92f, 372f, 56f, UITheme.Brick, UITheme.Cream, 26f, -1f, QuickPlay));
+            joinButtons.Add(Board.Poster(card, "HOST PUBLIC TABLE", 24f, 160f, 372f, 44f, UITheme.TealDark, UITheme.Cream, 20f, -1f, HostPublic));
+            joinButtons.Add(Board.Poster(card, "HOST PRIVATE (CODE ONLY)", 24f, 212f, 372f, 38f, Slate, UITheme.Cream, 16f, -1f, Host, shadow: false));
 
-            Board.Rect(card, "Line", 24f, 172f, 140f, 2f).gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.15f);
-            Board.Text(card, "Or", "OR", 164f, 165f, 72f, 14f, 11f, Board.Hex("#6B5F55"), bold: true, align: TextAlignmentOptions.Top);
-            Board.Rect(card, "Line", 236f, 172f, 140f, 2f).gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.15f);
+            Board.Rect(card, "Line", 24f, 274f, 150f, 2f).gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.15f);
+            Board.Text(card, "Or", "OR", 174f, 267f, 72f, 14f, 11f, Board.Hex("#6B5F55"), bold: true, align: TextAlignmentOptions.Top);
+            Board.Rect(card, "Line", 246f, 274f, 150f, 2f).gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.15f);
 
-            Board.Text(card, "CodeLabel", "JOIN WITH A CODE", 24f, 190f, 300f, 14f, 11f, UITheme.Brick, bold: true, letterSpacing: 1f);
-            codeField = Input(card, 24f, 208f, 230f, 52f, "ABC 123", 7);
+            Board.Text(card, "CodeLabel", "JOIN WITH A CODE", 24f, 290f, 300f, 14f, 11f, UITheme.Brick, bold: true, letterSpacing: 1f);
+            codeField = Input(card, 24f, 308f, 250f, 52f, "ABC 123", 7);
             codeField.characterValidation = TMP_InputField.CharacterValidation.None;
             codeField.textComponent.font = SundownFonts.Title;
             codeField.textComponent.fontSize = 30f * Board.S;
             codeField.textComponent.characterSpacing = 20f;
             codeField.onValueChanged.AddListener(v => { string up = v.ToUpperInvariant(); if (up != v) codeField.text = up; });
             codeField.onSubmit.AddListener(_ => Join());
-            joinButtons.Add(Board.Poster(card, "JOIN", 266f, 208f, 110f, 52f, UITheme.TealDark, UITheme.Cream, 24f, -1f, Join));
+            joinButtons.Add(Board.Poster(card, "JOIN", 286f, 308f, 110f, 52f, UITheme.TealDark, UITheme.Cream, 24f, -1f, Join));
 
-            joinButtons.Add(Board.Chip(card, "Play offline with bots", 24f, 280f, 352f, 30f, Slate, UITheme.Cream, 12f, PlayOffline));
+            joinButtons.Add(Board.Chip(card, "Play offline with bots", 24f, 380f, 372f, 30f, Slate, UITheme.Cream, 12f, PlayOffline));
+
+            // Right: open public tables, refreshed every few seconds
+            RectTransform list = Board.Box(joinView, "PublicTables", 540f, 140f, 660f, 430f, Board.Hex("#1A1E24"), 10f, Board.Hex("#4A4A4A"), 2f);
+            Board.Text(list, "Label", "PUBLIC TABLES", 22f, 18f, 300f, 22f, 22f, UITheme.Gold, BoardFont.Title, letterSpacing: 1.5f);
+            listCount = Board.Text(list, "Count", "", 22f, 44f, 400f, 14f, 12f, Muted);
+            joinButtons.Add(Board.Chip(list, "Refresh", 660f - 22f - 100f, 18f, 100f, 30f, Slate, UITheme.Cream, 13f, () => RefreshTables(true)));
+            tableRows = Board.Rect(list, "Rows", 0f, 70f, 660f, 360f);
+        }
+
+        // ---------- Public tables ----------
+
+        private RectTransform tableRows;
+        private TextMeshProUGUI listCount;
+        private float nextListAt;
+        private bool listing;
+
+        private void Update()
+        {
+            // Keep the list fresh while you're choosing a table
+            if (joinView != null && joinView.gameObject.activeSelf && !busy && !listing && Time.unscaledTime >= nextListAt)
+                RefreshTables(false);
+        }
+
+        private async void RefreshTables(bool asked)
+        {
+            if (listing || busy) return;
+            listing = true;
+            nextListAt = Time.unscaledTime + 6f;
+            if (asked && listCount != null) listCount.text = "Looking for tables...";
+            List<SessionManager.PublicTable> tables = await sessions.ListPublicTablesAsync();
+            listing = false;
+            if (tableRows == null || sessions.InSession) return;
+
+            for (int i = tableRows.childCount - 1; i >= 0; i--) Destroy(tableRows.GetChild(i).gameObject);
+            listCount.text = tables.Count == 0 ? "" : tables.Count == 1 ? "1 open table" : $"{tables.Count} open tables";
+            if (tables.Count == 0)
+            {
+                var empty = Board.Text(tableRows, "Empty", "No open public tables right now.\nHost one, or press Quick play: it opens one if nobody else has.",
+                    22f, 40f, 616f, 60f, 15f, Muted, align: TextAlignmentOptions.Top);
+                empty.textWrappingMode = TextWrappingModes.Normal;
+                return;
+            }
+            for (int i = 0; i < Mathf.Min(6, tables.Count); i++)
+            {
+                SessionManager.PublicTable t = tables[i];
+                RectTransform row = Board.Box(tableRows, "Table", 16f, i * 58f, 628f, 50f, UITheme.Cream, 8f, Ink, 2f);
+                Board.Text(row, "Name", t.name, 16f, 7f, 400f, 22f, 18f, Ink, BoardFont.Title, letterSpacing: 0.5f);
+                Board.Text(row, "Seats", $"{t.players} of {t.maxPlayers} seats taken  ·  empty seats play as bots", 16f, 30f, 420f, 14f, 11f, Board.Hex("#6B5F55"));
+                string id = t.id;
+                joinButtons.Add(Board.Poster(row, "JOIN", 628f - 12f - 96f, 7f, 96f, 36f, UITheme.Brick, UITheme.Cream, 18f, -1f, () => JoinPublic(id)));
+                Motion.SlideIn(row, 0.3f, i * 0.04f, 30f);
+            }
         }
 
         private static TMP_InputField Input(Transform parent, float left, float top, float width, float height, string hint, int maxLength)

@@ -116,18 +116,93 @@ namespace TDTS.Networking
 
         // ---------- Host / join / leave ----------
 
-        public async Task<bool> HostAsync(string playerName)
+        /// <summary>
+        /// Opens a table. A public one shows up in everyone's list of open tables (and Quick play);
+        /// a private one can only be joined with its code.
+        /// </summary>
+        public async Task<bool> HostAsync(string playerName, bool isPublic = false)
         {
-            return await Run("Creating a table...", async () =>
+            return await Run(isPublic ? "Opening a public table..." : "Creating a table...", async () =>
             {
-                var options = new SessionOptions
+                Attach(await MultiplayerService.Instance.CreateSessionAsync(TableOptions(playerName, isPublic)));
+                Status(isPublic
+                    ? $"Public table open: anyone can join from the list. Code {session.Code} works too."
+                    : $"Table open. Share the code {session.Code} with your group.");
+            }, playerName);
+        }
+
+        private static SessionOptions TableOptions(string playerName, bool isPublic)
+        {
+            string host = string.IsNullOrWhiteSpace(playerName) ? "Player" : playerName.Trim();
+            if (host.Length > 16) host = host.Substring(0, 16);
+            return new SessionOptions
+            {
+                Name = $"{host}'s table",
+                MaxPlayers = MaxPlayers,
+                IsPrivate = !isPublic,
+                PlayerProperties = NameProperty(playerName),
+            }.WithRelayNetwork();
+        }
+
+        // ---------- Public tables ----------
+
+        /// <summary>One open public table in the list.</summary>
+        public struct PublicTable
+        {
+            public string id, name;
+            public int players, maxPlayers;
+        }
+
+        /// <summary>Public tables that haven't started and still have a free seat, newest first.</summary>
+        public async Task<List<PublicTable>> ListPublicTablesAsync()
+        {
+            var tables = new List<PublicTable>();
+            try
+            {
+                await SignInAsync();
+                QuerySessionsResults results = await MultiplayerService.Instance.QuerySessionsAsync(new QuerySessionsOptions { Count = 30 });
+                foreach (ISessionInfo info in results.Sessions)
                 {
-                    MaxPlayers = MaxPlayers,
-                    IsPrivate = true, // join by code only
-                    PlayerProperties = NameProperty(playerName),
-                }.WithRelayNetwork();
-                Attach(await MultiplayerService.Instance.CreateSessionAsync(options));
-                Status($"Table open. Share the code {session.Code} with your group.");
+                    if (info.IsLocked || info.HasPassword || info.AvailableSlots <= 0) continue;
+                    tables.Add(new PublicTable
+                    {
+                        id = info.Id,
+                        name = string.IsNullOrWhiteSpace(info.Name) ? "Open table" : info.Name,
+                        players = info.MaxPlayers - info.AvailableSlots,
+                        maxPlayers = info.MaxPlayers,
+                    });
+                }
+            }
+            catch (Exception e)
+            {
+                if (signIn != null && signIn.IsFaulted) signIn = null;
+                Debug.LogWarning($"[Session] Couldn't list public tables: {e.Message}");
+                Status(Explain(e));
+            }
+            return tables;
+        }
+
+        /// <summary>Takes a seat at a public table from the list.</summary>
+        public async Task<bool> JoinPublicAsync(string sessionId, string playerName)
+        {
+            return await Run("Joining the table...", async () =>
+            {
+                var options = new JoinSessionOptions { PlayerProperties = NameProperty(playerName) };
+                Attach(await MultiplayerService.Instance.JoinSessionByIdAsync(sessionId, options));
+                Status("Joined. Waiting for the host to start.");
+            }, playerName);
+        }
+
+        /// <summary>Quick play: sits you at any open public table, or opens a new public one if there isn't any.</summary>
+        public async Task<bool> QuickPlayAsync(string playerName)
+        {
+            return await Run("Finding a table...", async () =>
+            {
+                var quick = new QuickJoinOptions { Timeout = TimeSpan.FromSeconds(6), CreateSession = true };
+                Attach(await MultiplayerService.Instance.MatchmakeSessionAsync(quick, TableOptions(playerName, true)));
+                Status(IsHost
+                    ? "No open tables, so you opened a public one. Players can join from the list."
+                    : "Joined a public table. Waiting for the host to start.");
             }, playerName);
         }
 
