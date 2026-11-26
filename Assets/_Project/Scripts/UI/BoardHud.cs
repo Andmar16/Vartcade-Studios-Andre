@@ -573,8 +573,7 @@ namespace TDTS.UI
             var window = Board.Rect(portrait, "Window", 4f, 4f, 120f, 120f);
             window.gameObject.AddComponent<Mask>().showMaskGraphic = false;
             window.gameObject.AddComponent<Image>().sprite = CircleSprite();
-            int seat = 1;
-            for (int i = 0; i < view.Players.Count; i++) if (view.Players[i] == view.LocalPlayer) seat = i + 1;
+            int seat = Mathf.Clamp(PlayerProfile.Current.character, 1, 6); // the character you picked in your profile
             // Big body at (-2,18), scale .78, origin top centre
             Motion.Centre(portrait);
             portraitPuppet = Puppet.Create(window, new Vector2((-2f + 62f) / 120f, 1f - (18f + 148f * 0.78f) / 120f), seat, 148f * 0.78f * Board.S, big: true);

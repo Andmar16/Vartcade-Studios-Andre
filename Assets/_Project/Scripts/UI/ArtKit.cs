@@ -19,6 +19,12 @@ namespace TDTS.UI
         {
             if (Cache.TryGetValue(path, out Sprite sprite)) return sprite;
             sprite = Resources.Load<Sprite>(path);
+            if (sprite == null)
+            {
+                // Imported as a plain texture on some machine: make the sprite here instead
+                Texture2D texture = Resources.Load<Texture2D>(path);
+                if (texture != null) sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
+            }
             Cache[path] = sprite;
             return sprite;
         }
