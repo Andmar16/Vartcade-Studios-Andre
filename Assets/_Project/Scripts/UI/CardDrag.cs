@@ -135,6 +135,7 @@ namespace TDTS.UI
             foreach (RaycastResult hit in hits)
             {
                 var zone = hit.gameObject.GetComponentInParent<PlayerZoneController>();
+                if (zone == null) zone = hit.gameObject.GetComponentInParent<PuppetTarget>()?.Zone; // dropped on the character
                 if (zone != null && zone.Player != null) return zone.Player;
             }
             return null;

@@ -60,7 +60,7 @@ namespace TDTS.UI
         private static readonly float[] ArtSeatX = { 0f, 520f, 960f, 1400f };
         private const float ArtTableEdge = 650f, ArtPuppetHeight = 400f;
         // Their cards lie at the table's far edge in front of them; the name tag sits on their chest (art guide p.6)
-        private static readonly Vector2[] ArtTagAt = { Vector2.zero, new Vector2(310f, 417f), new Vector2(603f, 417f), new Vector2(896f, 417f) };
+        private static readonly Vector2[] ArtTagAt = { Vector2.zero, new Vector2(263f, 417f), new Vector2(556f, 417f), new Vector2(849f, 417f) }; // rows centred under each seat
         private static Vector2 Tag(int seat) => ArtRoom ? ArtTagAt[seat] : TagAt[seat];
         /// <summary>Where the Rondo wheel sits (board px): on the wall panel, or on the table's right in the painted room.</summary>
         public static Vector2 RondoPlace => ArtRoom ? new Vector2(840f, 468f) : RondoSpot;
@@ -257,13 +257,13 @@ namespace TDTS.UI
             // The draw pile, on the left of the table (art guide p.6); the Rondo wheel sits on the right
             for (int i = 0; i < 3; i++)
             {
-                RectTransform back = Board.Rect(board, "PileCard", 440f + 4f * i, 478f - 4f * i, 74f, 104f);
+                RectTransform back = Board.Rect(board, "PileCard", 455f + 4f * i, 450f - 4f * i, 74f, 104f); // between the left and middle rows
                 CardFace.DrawBack(back, null, 74f, 104f);
                 back.pivot = new Vector2(0.5f, 0.5f);
                 back.anchoredPosition += new Vector2(37f * Board.S, -52f * Board.S);
                 back.localEulerAngles = new Vector3(0f, 0f, (i - 1) * 3f);
             }
-            pileLabel = Board.Text(board, "PileLabel", "Draw pile", 412f, 462f, 130f, 14f, 12f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Top);
+            pileLabel = Board.Text(board, "PileLabel", "Draw pile", 444f, 562f, 100f, 14f, 12f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Top);
 
             ScreenOverlays.Create(board, true); // OV10 warm, OV7 paper, OV3 dusk, OV8 night (under the HUD)
             nightTint = Plain(board, "NightTint", 0f, 0f, 1280f, 720f, new Color32(0x0A, 0x22, 0x2B, 0));
@@ -347,6 +347,30 @@ namespace TDTS.UI
             spider.anchoredPosition = new Vector2(0f, still ? 0f : -Mathf.Abs(Mathf.Sin(Time.time * 0.35f)) * 22f);
             // The painted Night backdrop is already dark, so only a touch of tint
             nightTint.color = new Color(nightTint.color.r, nightTint.color.g, nightTint.color.b, 0.12f * night);
+        }
+
+        private string pileTopShown = "";
+
+        /// <summary>
+        /// Design feedback (Nov 26): the top of the draw pile shows the next Day's card (the design team's
+        /// Day cards) instead of a plain back; on the last Day it's the face-down back again.
+        /// </summary>
+        private void UpdatePileTop()
+        {
+            int next = view.CurrentDay + 1;
+            string key = next <= view.SundownDay ? next.ToString() : "back";
+            if (key == pileTopShown) return;
+            pileTopShown = key;
+            RectTransform top = null;
+            foreach (Transform t in board) if (t.name == "PileCard") top = (RectTransform)t;
+            if (top == null) return;
+            Sprite day = next <= view.SundownDay ? CardArt.Phase(next, false) : null;
+            if (day != null) CardFace.DrawPicture(top, day, 74f, 104f);
+            else
+            {
+                for (int i = top.childCount - 1; i >= 0; i--) Destroy(top.GetChild(i).gameObject);
+                CardFace.DrawBack(top, null, 74f, 104f);
+            }
         }
 
         /// <summary>An ellipse filling its box, as polygon points (0..1, top down).</summary>
@@ -473,6 +497,7 @@ namespace TDTS.UI
             {
                 UpdateArtRoom();
                 pileLabel.text = $"Draw pile · {view.DeckCount}";
+                UpdatePileTop();
                 UpdateWaitSpot();
                 return;
             }
@@ -493,6 +518,7 @@ namespace TDTS.UI
                 foreach (Image b in bulb) b.color = Board.Hex(isNight ? "#3A3A3A" : "#FFD27A");
             }
             pileLabel.text = $"Draw pile · {view.DeckCount}";
+            UpdatePileTop();
 
             if (view.CurrentDay != skyDay || view.EyesClosed != skyNight) PaintWindow(view.CurrentDay, view.SundownDay, view.EyesClosed);
 
@@ -565,7 +591,7 @@ namespace TDTS.UI
                     Transform pile = cluster.Find("DrawPile");
                     if (pile != null)
                     {
-                        if (ArtRoom) PlaceOnBoard((RectTransform)pile, 437f, 470f, 90f, 114f);
+                        if (ArtRoom) PlaceOnBoard((RectTransform)pile, 452f, 442f, 90f, 114f);
                         else PlaceOnBoard((RectTransform)pile, 600f, 440f, 90f, 114f);
                         foreach (Graphic g in pile.GetComponentsInChildren<Graphic>(true))
                             if (g.transform != pile) g.gameObject.SetActive(false);

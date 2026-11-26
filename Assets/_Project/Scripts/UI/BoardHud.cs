@@ -55,6 +55,9 @@ namespace TDTS.UI
             BuildKinds();
             BuildPortrait();
             BuildTimer();
+            // Design feedback (Nov 26): no Bunker box or Pause button (Esc still pauses), no timer ring
+            bunkerBox.gameObject.SetActive(false);
+            timer.gameObject.SetActive(false);
             actionsPill = Board.Rect(board, "ActionsLeft", 0f, 0f, 10f, 10f);
             BuildWaiting();
             BuildEmotes();
@@ -314,7 +317,7 @@ namespace TDTS.UI
 
         private void BuildDayBox()
         {
-            if (BuildDial()) return;
+            // Design feedback (Nov 26): the day/night dial is gone; the paper calendar counts the Days
             RectTransform page = Board.Rect(board, "Calendar", 20f, 12f, 150f, 124f);
             page.pivot = new Vector2(0.5f, 0.5f);
             page.anchoredPosition += new Vector2(75f * Board.S, -62f * Board.S);
@@ -450,6 +453,7 @@ namespace TDTS.UI
             Board.Box(pause, "Bar", 17f, 15f, 3f, 18f, UITheme.Cream, 1.5f);
             Board.Box(pause, "Bar", 28f, 15f, 3f, 18f, UITheme.Cream, 1.5f);
             pause.gameObject.AddComponent<Button>().onClick.AddListener(() => { if (PauseManager.Instance != null) PauseManager.Instance.TogglePause(); });
+            pause.gameObject.SetActive(false); // design feedback (Nov 26): removed with the Bunker box; Esc pauses
         }
 
         // ---------- Real Supply: one box that opens into four (design feedback, Nov 25) ----------
@@ -538,7 +542,8 @@ namespace TDTS.UI
             var hand = view.LocalPlayer?.hand;
             if (hand != null)
                 foreach (CardData c in hand)
-                    if (c.peeked && c.back == BackType.Supply) { known.Add(c.backSupply); real++; }
+                    if (c.peeked && c.back == BackType.Supply) known.Add(c.backSupply);
+            real = known.Count; // design feedback (Nov 26): only different kinds count
             string summary = real + "|" + string.Join(",", known);
             if (summary == kindsShown) return;
             kindsShown = summary;
@@ -611,7 +616,7 @@ namespace TDTS.UI
             if (!mine) return;
 
             float labelW = Board.Measure(actionsPill, "ACTIONS LEFT", 11f, bold: true, letterSpacing: 1f);
-            int dotsShown = night ? 2 : n;
+            int dotsShown = night ? 1 : n; // one Night action (peeks are free)
             float width = 12f + labelW + 8f + dotsShown * 16f + (dotsShown - 1) * 4f + 12f;
             float top = 720f - 24f - 28f; // no button column any more
             RectTransform pill = Board.Box(actionsPill, "Pill", 1280f - 24f - width, top, width, 28f, Panel, 14f);
@@ -621,7 +626,7 @@ namespace TDTS.UI
                 Board.Ellipse(pill, "Dot", 12f + labelW + 8f + i * 20f, 6f, 16f, 16f, night ? UITheme.Teal : UITheme.Gold, UITheme.Cream, 2f);
             // Board 04: at Night the used action shows as a grey dot first
             if (night)
-                for (int i = 0; i < 2 - n; i++)
+                for (int i = 0; i < 1 - n; i++)
                     Board.Ellipse(pill, "Used", 12f + labelW + 8f + (n + i) * 20f, 6f, 16f, 16f, Board.Hex("#555555"), UITheme.Cream, 2f);
         }
     }

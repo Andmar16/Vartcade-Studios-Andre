@@ -25,8 +25,8 @@ namespace TDTS.Bots
         public bool EyesClosed => gm.EyesClosed;
         public int ConversionCost => 0; // conversion is only a Balance Simulator test so far
         public int ConversionsLeft => 0;
-        public bool PeekRequired => true;
-        public bool PeekIsFree => false;
+        public bool PeekRequired => false; // design feedback (Nov 26): peeks are free and optional
+        public bool PeekIsFree => true;
         public bool NeedDifferentKinds => true;
         public bool CanStealFrom(PlayerData thief, PlayerData victim) => true;
         public bool FrontUsed(CardData card) => card.frontUsed;

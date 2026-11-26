@@ -413,12 +413,6 @@ namespace TDTS.Managers
             }
             if (!HasAction(player)) return false;
 
-            // R4: the last Night action must be a peek if you haven't peeked yet
-            if (phase == GameState.NightPhase && !isPeek && MustPeekNow(player))
-            {
-                Tell(player, "You must peek at least once tonight. Tap one of your cards, then Peek.");
-                return false;
-            }
             return true;
         }
 
@@ -487,7 +481,7 @@ namespace TDTS.Managers
             if (currentState == GameState.NightPhase)
             {
                 return (othersHaveCards && !stoleOrSwapped)                          // Steal, Swap (one a night)
-                    || player.hand.Count > 0;                                        // Peek (or Play card)
+                    || player.hand.Any(c => c.HasNightBack);                        // a Night card (peeking is free)
             }
             return false;
         }
@@ -619,9 +613,10 @@ namespace TDTS.Managers
                 Tell(player, "Tap one of your cards first, then Peek.");
                 return false;
             }
-            // Design feedback (Nov 25): once your actions are spent, peeks during the Night pause are free
-            bool freePeek = InNightPause && player == ActivePlayer && currentState == GameState.NightPhase;
-            if (!freePeek && !CanAct(player, GameState.NightPhase, "Peek", isPeek: true)) return false;
+            // Design feedback (Nov 26): peeking never costs a Night action, before or after your one action
+            if (currentState != GameState.NightPhase) { Tell(player, "Peek is a Night action."); return false; }
+            if (player != ActivePlayer) { Tell(player, $"It's {ActivePlayer?.playerName}'s turn."); return false; }
+            if (pendingTrade != null) return false;
 
             CardData card = player.hand[handIndex];
             bool stealPeek = card == stolenThisTurn && peeksThisTurn == 0; // R7
@@ -638,8 +633,7 @@ namespace TDTS.Managers
             OnHandsChanged?.Invoke(); // selection stays: no card moved
             OnPeeked?.Invoke(player, handIndex);
             if (player == localPlayer) OnLocalPeek?.Invoke(handIndex);
-            if (!freePeek) SpendAction();
-            return true;
+            return true; // free: the 10 s Night pause only starts after a Steal, Swap or Night card
         }
 
         /// <summary>Only one Steal or Swap a night; the other action is for peeking (or playing a card).</summary>
@@ -1025,7 +1019,7 @@ namespace TDTS.Managers
                 return;
             }
 
-            actionsLeft = isDay ? 1 : 2;
+            actionsLeft = 1; // design feedback (Nov 26): one Night action; peeks are free
             OnTargetChanged?.Invoke();
             OnTurnChanged?.Invoke();
             EndTurnIfStuck();
@@ -1277,7 +1271,7 @@ namespace TDTS.Managers
             }
             else if (next == GameState.NightPhase)
             {
-                AddLog("Night falls. Eyes closed: each player takes 2 actions, peeks at least once, and may Steal or Swap once.");
+                AddLog("Night falls. Eyes closed: each player peeks as much as they like, then takes one action: Steal, Swap or a Night card.");
             }
             else if (next == GameState.Sundown)
             {

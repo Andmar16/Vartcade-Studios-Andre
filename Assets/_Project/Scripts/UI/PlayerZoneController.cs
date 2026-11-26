@@ -73,7 +73,12 @@ namespace TDTS.UI
         {
             HoverGlow glow = GetComponent<HoverGlow>();
             if (glow != null) glow.Highlight = on;
+            HoverGlow puppetGlow = puppet != null ? puppet.GetComponent<HoverGlow>() : null;
+            if (puppetGlow != null) puppetGlow.Highlight = on;
         }
+
+        /// <summary>Same as tapping their cards: the close-up of this player (used when their character is clicked).</summary>
+        public void Open() => OnClicked();
 
         /// <summary>
         /// Tapping anywhere on their panel picks them as your target and opens a close-up of their
@@ -171,12 +176,16 @@ namespace TDTS.UI
             if (changed || turnStarts) Motion.Punch(Motion.Centre(boardSpot), changed ? 0.16f : 0.1f, 0.45f);
             boardSpot.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false; // taps go to the zone
 
+            // Design feedback (Nov 26): a tight row that never spills off the table, however many cards they hold:
+            // at most 186 px wide, centred under their seat, the cards closing up as the hand grows
             int n = hand.Count;
+            float step = n > 1 ? Mathf.Min(30f, (186f - 46f) / (n - 1)) : 0f;
+            float start = (200f - (46f + (n - 1) * step)) / 2f;
             for (int i = 0; i < n; i++)
             {
-                RectTransform card = CardFace.Front(boardSpot, hand[i], 4f + i * 30f, 32f, 46f, 64f, picked);
-                // Tilted, never quite the same way twice (design feedback: flat cards look stiff)
-                card.localEulerAngles = new Vector3(0f, 0f, -((i - (n - 1) / 2f) * 6f - 2.5f) + ((i * 37 + n) % 5 - 2) * 1.2f);
+                RectTransform card = CardFace.Front(boardSpot, hand[i], start + i * step, 32f, 46f, 64f, picked);
+                // A slight lean, never quite the same way twice (flat cards look stiff)
+                card.localEulerAngles = new Vector3(0f, 0f, -((i - (n - 1) / 2f) * Mathf.Min(3f, 18f / Mathf.Max(1, n))) + ((i * 37 + n) % 5 - 2) * 0.6f);
             }
 
             float width = Board.Measure(boardSpot, tagText, 12f, BoardFont.Body, bold: true) + 20f;
@@ -195,6 +204,7 @@ namespace TDTS.UI
             if (TableRoom.Current != null)
             {
                 puppet = TableRoom.Current.SeatPuppet(seatsAfterYou, seat);
+                PuppetTarget.Attach(puppet, this); // the character itself can be clicked and dropped on, not just its cards
                 // The number on their suit matches their name ("Bot 2" wears 02), so the tag and the puppet agree
                 var digits = System.Text.RegularExpressions.Regex.Match(GetPlayer()?.playerName ?? "", @"(\d+)\s*$");
                 if (digits.Success) puppet.SetNumber(int.Parse(digits.Groups[1].Value));

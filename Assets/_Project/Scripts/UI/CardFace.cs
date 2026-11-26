@@ -99,6 +99,13 @@ namespace TDTS.UI
             if (card.HasMorningFront && card.frontUsed) UsedStamp(face, w, h);
         }
 
+        /// <summary>Draws a card picture (e.g. a Day card) into root, clearing what was there.</summary>
+        public static void DrawPicture(RectTransform root, Sprite art, float w, float h)
+        {
+            for (int i = root.childCount - 1; i >= 0; i--) Object.Destroy(root.GetChild(i).gameObject);
+            ArtFace(root, art, w, h);
+        }
+
         /// <summary>A card illustration filling the card, with rounded corners.</summary>
         private static void ArtFace(RectTransform root, Sprite art, float w, float h)
         {
