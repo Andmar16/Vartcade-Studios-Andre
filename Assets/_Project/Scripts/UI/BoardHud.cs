@@ -57,6 +57,11 @@ namespace TDTS.UI
             BuildTimer();
             // Design feedback (Nov 26): no Bunker box or Pause button (Esc still pauses), no timer ring
             bunkerBox.gameObject.SetActive(false);
+            if (TableRoom.ArtRoom)
+            {
+                calendarPage.gameObject.SetActive(false);
+                kinds.anchoredPosition = new Vector2(20f * Board.S, -16f * Board.S); // Supply box takes the corner
+            }
             timer.gameObject.SetActive(false);
             actionsPill = Board.Rect(board, "ActionsLeft", 0f, 0f, 10f, 10f);
             BuildWaiting();
@@ -317,7 +322,8 @@ namespace TDTS.UI
 
         private void BuildDayBox()
         {
-            // Design feedback (Nov 26): the day/night dial is gone; the paper calendar counts the Days
+            // Design feedback (Nov 26): the day/night dial is gone. In the painted room its own wall calendar
+            // counts the Days (click it for the Day counter); the code room keeps the paper calendar.
             RectTransform page = Board.Rect(board, "Calendar", 20f, 12f, 150f, 124f);
             page.pivot = new Vector2(0.5f, 0.5f);
             page.anchoredPosition += new Vector2(75f * Board.S, -62f * Board.S);
@@ -403,7 +409,10 @@ namespace TDTS.UI
         }
 
         /// <summary>The full Day counter (board 03-5's box, bigger): DAY n of 10, the phase, a dot per Day, Sundown in n days.</summary>
-        private void OpenDayCounter()
+        public static BoardHud Current { get; private set; }
+        private void OnEnable() => Current = this;
+
+        public void OpenDayCounter()
         {
             RectTransform pop = Board.Rect(board.parent, "DayCounter", 0f, 0f, 1280f, 720f);
             pop.anchorMin = pop.anchorMax = new Vector2(0.5f, 0.5f);
@@ -411,7 +420,7 @@ namespace TDTS.UI
             pop.anchoredPosition = Vector2.zero;
             pop.SetAsLastSibling();
             Image shade = Board.Rect(pop, "Shade", -400f, -200f, 2080f, 1120f).gameObject.AddComponent<Image>();
-            shade.color = new Color(0f, 0f, 0f, 0.55f);
+            shade.color = new Color(0f, 0f, 0f, 0.3f);
             shade.gameObject.AddComponent<Button>().onClick.AddListener(() => Destroy(pop.gameObject));
 
             bool night = view.CurrentState == GameState.NightPhase;

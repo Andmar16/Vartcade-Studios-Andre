@@ -98,6 +98,7 @@ namespace TDTS.UI
             bool used = card != null && Drop(card, target, onTable);
             DraggedCard = null;
 
+            if (!used && card != null && (target != null || onTable)) TableInput.Current?.Refused(null); // shake (and, after 5, say why)
             if (dropped == null) { SetSlotFaded(false); return; }
             if (used || Motion.Off)
             {

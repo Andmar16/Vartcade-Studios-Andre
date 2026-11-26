@@ -65,7 +65,7 @@ namespace TDTS.UI
             var group = root.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
 
-            Board.Rect(root, "Dim", -400f, -200f, 2080f, 1120f).gameObject.AddComponent<Image>().color = new Color(10f / 255f, 8f / 255f, 8f / 255f, 0.6f);
+            Board.Rect(root, "Dim", -400f, -200f, 2080f, 1120f).gameObject.AddComponent<Image>().color = new Color(10f / 255f, 8f / 255f, 8f / 255f, 0.35f);
 
             // Wheel 400,120 420x420, border 10 charcoal, gold ring 6 (box-shadow 0 0 0 6px)
             RectTransform holder = Board.Rect(root, "WheelHolder", 384f, 104f, 452f, 452f);

@@ -31,6 +31,35 @@ namespace TDTS.UI
         private static readonly Color PaperColor = Board.Hex("#E9DFC8");
         private static readonly Color Wood = Board.Hex("#5A3E2B");
 
+        /// <summary>
+        /// The painted v3 room already has its props drawn in; this only lays invisible, glowing hot spots over
+        /// them (positions in the 1920 x 1080 art) so clicking one opens its note. The wall calendar opens the
+        /// Day counter.
+        /// </summary>
+        public void BuildArt(RectTransform board)
+        {
+            this.board = board;
+            wall = table = Board.Rect(board, "LoreSpots", 0f, 0f, 1280f, 720f);
+            Transform after = board.Find("BackdropNext");
+            if (after != null) wall.SetSiblingIndex(after.GetSiblingIndex() + 1);
+
+            void Spot(string name, float x0, float y0, float x1, float y1, Action open, float spread = 0.15f) =>
+                Clickable(wall, name, x0 / Board.S, y0 / Board.S, (x1 - x0) / Board.S, (y1 - y0) / Board.S, open, spread);
+
+            Spot("Radio", 62f, 145f, 195f, 202f, () => { Show(RoomLore.Radio[radioIndex % RoomLore.Radio.Length]); radioIndex++; });
+            Spot("Candle", 292f, 120f, 325f, 200f, () => Show(RoomLore.Candle), 0.5f);
+            Spot("Tins", 58f, 228f, 295f, 302f, () => Show(RoomLore.Tins));
+            Spot("FirstAid", 166f, 338f, 282f, 402f, () => Show(RoomLore.FirstAid));
+            Spot("Sign", 438f, 30f, 714f, 106f, () => Show(RoomLore.Sign));
+            Spot("Poster", 428f, 110f, 612f, 336f, () => Show(RoomLore.Poster));
+            Spot("Calendar", 658f, 192f, 797f, 368f, () => BoardHud.Current?.OpenDayCounter());
+            Spot("Photo", 798f, 258f, 862f, 332f, () => Show(RoomLore.Photo), 0.4f);
+            Spot("Clock", 808f, 98f, 912f, 200f, () => Show(RoomLore.Clock), 0.3f);
+            Spot("Window", 1058f, 106f, 1368f, 362f, () => Show(RoomLore.Sun), 0.1f);
+            Spot("Tv", 1576f, 490f, 1714f, 592f, () => Show(RoomLore.Tv));
+            Spot("Drawing", 1708f, 322f, 1834f, 422f, () => Show(RoomLore.Drawing));
+        }
+
         public void Build(RectTransform board)
         {
             this.board = board;
@@ -453,7 +482,7 @@ namespace TDTS.UI
             note.anchoredPosition = Vector2.zero;
             note.SetAsLastSibling();
             var shade = Board.Rect(note, "Shade", -400f, -200f, 2080f, 1120f).gameObject;
-            shade.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.55f);
+            shade.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.3f);
             shade.AddComponent<Button>().onClick.AddListener(CloseNote);
             Motion.FadeIn(shade.AddComponent<CanvasGroup>(), 0.2f);
 

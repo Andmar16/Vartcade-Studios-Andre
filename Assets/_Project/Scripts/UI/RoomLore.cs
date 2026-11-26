@@ -42,6 +42,22 @@ namespace TDTS.UI
         public static readonly Note Tins = new Note("tins", Style.Paper, "THREE TINS",
             "The labels are long gone. One of them rattles.\n\nYou decide not to think about that.");
 
+        // Things painted in the v3 room
+        public static readonly Note Sign = new Note("sign", Style.Paper, "BAWAL ANG PANG-TATLO!",
+            "\"No third person!\" in red paint, nailed up crooked.\n\nSomeone has scratched a tally under it: three marks, then two of them crossed out.");
+
+        public static readonly Note Poster = new Note("poster", Style.Paper, "MANATILI SA LOOB · SILONG SHELTERS",
+            "\"Stay inside!\" The Silong sun grins down at you, thumbs up.\n\nThe small print at the bottom: Silong Shelters accepts no responsibility for occupants who open the hatch after sundown.");
+
+        public static readonly Note Clock = new Note("clock", Style.Paper, "THE CLOCK",
+            "It ticks loudly. Too loudly. Someone has painted a red line at the twelve.\n\nYou try not to look at it. You look at it.");
+
+        public static readonly Note Tv = new Note("tv", Style.Radio, "CHANNEL 7 · NO SIGNAL",
+            "...SUNDOWN SA... SA IKASAMPUNG ARAW... MANATILI SA LOOB... ANG MGA SILUNGAN AY ISASARA SA PAGLUBOG NG ARAW... MANATILI SA LO—");
+
+        public static readonly Note Drawing = new Note("drawing", Style.Paper, "A CHILD'S DRAWING",
+            "Crayon mountains, a big orange sun and two stick people holding hands.\n\nOn the back, in an adult's writing: \"for when we get out.\"");
+
         public static readonly Note Sun = new Note("sun", Style.Paper, "THE WINDOW",
             "It's lower than yesterday.\n\nIt's always lower than yesterday.");
 
@@ -71,6 +87,6 @@ namespace TDTS.UI
         };
 
         /// <summary>Every note that counts toward "notes found".</summary>
-        public static readonly string[] All = { "radio", "mask", "photo", "rules", "firstaid", "paper", "tins", "sun", "candle", "mouse", "lamp", "rondo" };
+        public static readonly string[] All = { "radio", "mask", "photo", "rules", "firstaid", "paper", "tins", "sun", "candle", "mouse", "lamp", "rondo", "sign", "poster", "clock", "tv", "drawing" };
     }
 }

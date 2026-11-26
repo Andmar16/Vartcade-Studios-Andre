@@ -63,8 +63,9 @@ namespace TDTS.UI
         private static readonly Vector2[] ArtTagAt = { Vector2.zero, new Vector2(263f, 417f), new Vector2(556f, 417f), new Vector2(849f, 417f) }; // rows centred under each seat
         private static Vector2 Tag(int seat) => ArtRoom ? ArtTagAt[seat] : TagAt[seat];
         /// <summary>Where the Rondo wheel sits (board px): on the wall panel, or on the table's right in the painted room.</summary>
-        public static Vector2 RondoPlace => ArtRoom ? new Vector2(840f, 468f) : RondoSpot;
-        public static float RondoPlaceSize => ArtRoom ? 138f : RondoSize;
+        // Design feedback (Nov 26): in the painted room it replaces the portrait in the frame on the right wall
+        public static Vector2 RondoPlace => ArtRoom ? new Vector2(1008f, 98f) : RondoSpot;
+        public static float RondoPlaceSize => ArtRoom ? 154f : RondoSize;
         private static readonly Color LampLight = new Color32(0xFF, 0xD5, 0x8A, 255);
 
         private Image baseNow, baseNext, artTable, artTableNight, artLamp, artLampNight;
@@ -96,7 +97,8 @@ namespace TDTS.UI
             Transform root = canvas.rootCanvas.transform;
             BuildRoom(root);
             // The painted room has its own props drawn in; the code room gets the clickable ones
-            if (!ArtRoom) gameObject.AddComponent<RoomProps>().Build(board); // the story in the room: radio, map, notes to find
+            if (ArtRoom) gameObject.AddComponent<RoomProps>().BuildArt(board); // hot spots over the painted props
+            else gameObject.AddComponent<RoomProps>().Build(board); // the story in the room: radio, map, notes to find
             gameObject.AddComponent<RoomLife>().Build(board);  // the lamp sways, dust drifts, birds fly past
             gameObject.AddComponent<RondoOverlay>(); // board 07: the Rondo spin and result
             gameObject.AddComponent<TableInput>();   // drag, trade picker, focus view, Night pause
@@ -198,9 +200,9 @@ namespace TDTS.UI
             waitGroup.blocksRaycasts = false;
             var hole = Board.Rect(waitVignette, "Hole", 0f, 0f, 520f, 600f).gameObject.AddComponent<RawImage>();
             hole.texture = VignetteTexture(0f);
-            hole.color = new Color(0f, 0f, 0f, 0.62f);
+            hole.color = new Color(0f, 0f, 0f, 0.3f); // design feedback (Nov 26): less fading
             hole.raycastTarget = false;
-            for (int i = 0; i < 4; i++) Plain(waitVignette, "Side", 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.62f));
+            for (int i = 0; i < 4; i++) Plain(waitVignette, "Side", 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.3f));
         }
 
         /// <summary>
@@ -274,9 +276,9 @@ namespace TDTS.UI
             waitGroup.blocksRaycasts = false;
             var hole = Board.Rect(waitVignette, "Hole", 0f, 0f, 520f, 600f).gameObject.AddComponent<RawImage>();
             hole.texture = VignetteTexture(0f);
-            hole.color = new Color(0f, 0f, 0f, 0.45f);
+            hole.color = new Color(0f, 0f, 0f, 0.22f);
             hole.raycastTarget = false;
-            for (int i = 0; i < 4; i++) Plain(waitVignette, "Side", 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.45f));
+            for (int i = 0; i < 4; i++) Plain(waitVignette, "Side", 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.22f));
         }
 
         /// <summary>Which painted backdrop fits now: Night, today's Rondo result, or the shelf stage for the days left.</summary>

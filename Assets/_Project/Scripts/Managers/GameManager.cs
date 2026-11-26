@@ -349,7 +349,13 @@ namespace TDTS.Managers
         }
 
         /// <summary>A line only this player sees, like "finish your moves first" or a Flashlight result.</summary>
-        private void Tell(PlayerData player, string line) => AddLog(new LogEntry { text = line, viewer = player });
+        private void Tell(PlayerData player, string line)
+        {
+            AddLog(new LogEntry { text = line, viewer = player });
+            if (player != null && player == localPlayer) OnRefused?.Invoke(line); // the UI shakes (and after 5, explains)
+        }
+
+        public event Action<string> OnRefused;
 
         /// <summary>
         /// Logs a player's action. With eyes closed (Night, Blackout) only the acting player

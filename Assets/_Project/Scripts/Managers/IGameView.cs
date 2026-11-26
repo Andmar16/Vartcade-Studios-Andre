@@ -54,6 +54,8 @@ namespace TDTS.Managers
         event Action OnHandsChanged;
         event Action OnDeckChanged;
         event Action OnPlayLogChanged;
+        /// <summary>A move by the local player was refused; the reason is the hint the game gave.</summary>
+        event Action<string> OnRefused;
         event Action OnTargetChanged;
         event Action OnTurnChanged;
         event Action<RondoResult> OnRondoSpun;

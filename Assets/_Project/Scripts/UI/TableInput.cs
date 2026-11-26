@@ -35,13 +35,18 @@ namespace TDTS.UI
         private string offerShown = "";
 
         private void Awake() => Current = this;
-        private void OnDestroy() { if (Current == this) Current = null; }
+        private void OnDestroy()
+        {
+            if (Current == this) Current = null;
+            if (view != null) view.OnRefused -= Refused;
+        }
 
         private void Start()
         {
             view = GameView.Current;
             Canvas c = FindAnyObjectByType<Canvas>();
             if (view == null || c == null) { enabled = false; return; }
+            view.OnRefused += Refused;
             canvas = c.rootCanvas.transform;
             BuildSkipButton();
         }
@@ -56,6 +61,52 @@ namespace TDTS.UI
 
         // ---------- Shared overlay with a blurred table ----------
 
+        /// <summary>Design feedback (Nov 26): the blur behind pop-ups was distracting, so it's off; only a light dim stays.</summary>
+        private const bool BlurTable = false;
+
+        // ---------- Refusals: shake, and after 5 in a row say why ----------
+
+        private int refusals;
+        private int refusalTurn = -1, refusalActions = -1;
+        private RectTransform errorToast;
+
+        /// <summary>
+        /// Design feedback (Nov 26): a move that isn't allowed shakes your hand; after 5 refusals in a row
+        /// (without a move going through) the reason shows in a red banner, so nobody is left guessing.
+        /// </summary>
+        public void Refused(string reason)
+        {
+            if (view == null) return;
+            if (refusalTurn != view.TurnNumber || refusalActions != view.ActionsLeft) refusals = 0;
+            refusalTurn = view.TurnNumber;
+            refusalActions = view.ActionsLeft;
+            refusals++;
+            HandController hand = FindAnyObjectByType<HandController>();
+            if (hand != null) Motion.Shake((RectTransform)hand.transform, 10f, 0.35f);
+            if (refusals >= 5) ShowError(string.IsNullOrEmpty(reason) ? "That move isn't allowed right now." : reason);
+        }
+
+        private void ShowError(string reason)
+        {
+            if (errorToast != null) Destroy(errorToast.gameObject);
+            errorToast = Board.Rect(canvas, "ErrorToast", 0f, 0f, 1280f, 720f);
+            errorToast.anchorMin = errorToast.anchorMax = new Vector2(0.5f, 0.5f);
+            errorToast.pivot = new Vector2(0.5f, 0.5f);
+            errorToast.anchoredPosition = Vector2.zero;
+            errorToast.SetAsLastSibling();
+            errorToast.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            RectTransform box = Board.Box(errorToast, "Box", 340f, 96f, 600f, 76f, UITheme.Brick, 8f, UITheme.Charcoal, 3f, shadow: new Vector2(0f, 5f));
+            Board.Text(box, "Title", "NOT ALLOWED", 20f, 10f, 560f, 20f, 16f, UITheme.Cream, BoardFont.Title, letterSpacing: 1.5f);
+            var text = Board.Text(box, "Reason", reason, 20f, 34f, 560f, 36f, 14f, UITheme.Cream);
+            text.textWrappingMode = TextWrappingModes.Normal;
+            Motion.PopIn(Motion.Centre(box), 0.3f, 0f, 0.8f);
+            Motion.Shake(box, 8f, 0.4f);
+            RectTransform toast = errorToast;
+            Motion.Run(0.4f, t => { if (toast != null) toast.GetComponent<CanvasGroup>().alpha = 1f - t; }, toast, 4f,
+                () => { if (toast != null) Destroy(toast.gameObject); });
+            refusals = 0;
+        }
+
         private RectTransform BoardOverlay(string name)
         {
             Close();
@@ -66,9 +117,16 @@ namespace TDTS.UI
             overlay.SetAsLastSibling();
             var blur = Board.Rect(overlay, "Blur", -400f, -200f, 2080f, 1120f).gameObject.AddComponent<RawImage>();
             blur.color = new Color(1f, 1f, 1f, 0f);
-            StartCoroutine(BlurBehind(blur));
+            if (BlurTable) StartCoroutine(BlurBehind(blur));
+            else
+            {
+                Destroy(blur.gameObject);
+                var fade = overlay.gameObject.Ensure<CanvasGroup>();
+                RectTransform shown = overlay;
+                Motion.Run(0.2f, t => { fade.alpha = Motion.OutCubic(t); shown.localScale = Vector3.one * Mathf.Lerp(1.03f, 1f, Motion.OutCubic(t)); }, shown);
+            }
             var shade = Board.Rect(overlay, "Shade", -400f, -200f, 2080f, 1120f).gameObject.AddComponent<Image>();
-            shade.color = new Color(0.04f, 0.03f, 0.03f, 0.4f);
+            shade.color = new Color(0.04f, 0.03f, 0.03f, 0.25f); // design feedback (Nov 26): light dim, no blur
             shade.gameObject.AddComponent<Button>().onClick.AddListener(Close); // tap outside to close
             return overlay;
         }
@@ -317,7 +375,7 @@ namespace TDTS.UI
             offerPopup.anchoredPosition = Vector2.zero;
             offerPopup.SetAsLastSibling();
             var offerShade = Board.Rect(offerPopup, "Shade", -400f, -200f, 2080f, 1120f).gameObject;
-            offerShade.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.55f);
+            offerShade.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.35f);
             Motion.FadeIn(offerShade.AddComponent<CanvasGroup>(), 0.2f);
 
             RectTransform card = Board.Box(offerPopup, "Card", 256f, 144f, 768f, 432f, UITheme.Cream, 12f, UITheme.Charcoal, 4f, shadow: new Vector2(0f, 8f));

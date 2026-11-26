@@ -31,6 +31,9 @@ namespace TDTS.Networking
         public event Action OnHandsChanged;
         public event Action OnDeckChanged;
         public event Action OnPlayLogChanged;
+#pragma warning disable CS0067 // refusals are told by the host in the log; the client has no separate signal yet
+        public event Action<string> OnRefused;
+#pragma warning restore CS0067
         public event Action OnTargetChanged;
         public event Action OnTurnChanged;
         public event Action<RondoResult> OnRondoSpun;
