@@ -124,14 +124,57 @@ namespace TDTS.Networking
         {
             return await Run(isPublic ? "Opening a public table..." : "Creating a table...", async () =>
             {
-                Attach(await MultiplayerService.Instance.CreateSessionAsync(TableOptions(playerName, isPublic)));
+                Attach(await WithRetry(async region => (ISession)await MultiplayerService.Instance.CreateSessionAsync(TableOptions(playerName, isPublic, region))));
                 Status(isPublic
                     ? $"Public table open: anyone can join from the list. Code {session.Code} works too."
                     : $"Table open. Share the code {session.Code} with your group.");
             }, playerName);
         }
 
-        private static SessionOptions TableOptions(string playerName, bool isPublic)
+        /// <summary>
+        /// The Relay region to use. Picking one skips the automatic region speed test (QoS), which times out
+        /// on some networks. Singapore is the nearest to the team; null lets Unity pick.
+        /// </summary>
+        public const string PreferredRelayRegion = "asia-southeast1";
+
+        /// <summary>
+        /// Runs a session call, retrying when Unity's servers time out (seen on slow or filtered networks):
+        /// up to 3 tries in the preferred region, then once more letting Unity pick the region.
+        /// </summary>
+        private async Task<ISession> WithRetry(Func<string, Task<ISession>> attempt)
+        {
+            Exception last = null;
+            string[] regions = { PreferredRelayRegion, PreferredRelayRegion, PreferredRelayRegion, null };
+            for (int i = 0; i < regions.Length; i++)
+            {
+                try
+                {
+                    return await attempt(regions[i]);
+                }
+                catch (Exception e) when (IsTimeout(e) || (regions[i] != null && IsRegionProblem(e)))
+                {
+                    last = e;
+                    Debug.LogWarning($"[Session] Try {i + 1} failed ({e.Message}); trying again...");
+                    Status(i + 1 < regions.Length ? $"Unity's servers are slow to answer. Trying again ({i + 2} of {regions.Length})..." : "Still trying...");
+                    await Task.Delay(1500);
+                }
+            }
+            throw last;
+        }
+
+        private static bool IsTimeout(Exception e)
+        {
+            for (Exception x = e; x != null; x = x.InnerException)
+            {
+                string m = x.Message ?? "";
+                if (m.Contains("timeout") || m.Contains("Timeout") || m.Contains("timed out") || m.Contains("relay join code")) return true;
+            }
+            return false;
+        }
+
+        private static bool IsRegionProblem(Exception e) => (e.Message ?? "").ToLowerInvariant().Contains("region");
+
+        private static SessionOptions TableOptions(string playerName, bool isPublic, string region = PreferredRelayRegion)
         {
             string host = string.IsNullOrWhiteSpace(playerName) ? "Player" : playerName.Trim();
             if (host.Length > 16) host = host.Substring(0, 16);
@@ -141,7 +184,7 @@ namespace TDTS.Networking
                 MaxPlayers = MaxPlayers,
                 IsPrivate = !isPublic,
                 PlayerProperties = NameProperty(playerName),
-            }.WithRelayNetwork();
+            }.WithRelayNetwork(new RelayNetworkOptions(region));
         }
 
         // ---------- Public tables ----------
@@ -199,7 +242,7 @@ namespace TDTS.Networking
             return await Run("Finding a table...", async () =>
             {
                 var quick = new QuickJoinOptions { Timeout = TimeSpan.FromSeconds(6), CreateSession = true };
-                Attach(await MultiplayerService.Instance.MatchmakeSessionAsync(quick, TableOptions(playerName, true)));
+                Attach(await WithRetry(region => MultiplayerService.Instance.MatchmakeSessionAsync(quick, TableOptions(playerName, true, region))));
                 Status(IsHost
                     ? "No open tables, so you opened a public one. Players can join from the list."
                     : "Joined a public table. Waiting for the host to start.");
@@ -392,6 +435,8 @@ namespace TDTS.Networking
                 return "That table is full (6 players).";
             if (text.Contains("locked") || text.Contains("Locked"))
                 return "That game has already started.";
+            if (IsTimeout(e))
+                return "Unity's servers didn't answer in time. Check your internet (a school or office network, VPN or firewall can block it) and try again.";
             return $"Couldn't connect: {text}";
         }
     }
