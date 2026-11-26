@@ -42,8 +42,9 @@ namespace TDTS.UI
                 "Players take turns in order. On your turn, do <b>one</b> of these:\n\n" +
                 "<b>Trade</b>  Pick one of your cards, tap a player, then choose which of their cards you want. They accept or refuse.\n" +
                 "<b>Scavenge</b>  Tap the draw pile to draw its top card.\n" +
-                "<b>Play card</b>  Play a <b>Morning Action</b> card, like Swap Deck or Reverse Turn. Each one works once, " +
-                "and the card stays in your hand, so its back still counts.\n\n" +
+                "<b>Play card</b>  Play a <b>Morning Action</b> card, like Swap Deck or Reverse Turn. Each one works once and is then discarded.
+
+" +
                 "There's no passing: your turn ends once you've made your move."),
 
             ("Night", "Night: eyes closed, one action",

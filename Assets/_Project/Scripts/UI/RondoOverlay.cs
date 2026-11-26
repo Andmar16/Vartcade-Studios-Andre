@@ -57,7 +57,9 @@ namespace TDTS.UI
             yield return null;
             while (GameObject.Find("MorningRecap") != null) yield return null;
 
-            RectTransform root = Board.Rect(canvas, "RondoBanner", 0f, 0f, 1280f, 720f);
+            // Design feedback (Nov 26): the spin is part of the room (behind your cards and the HUD), centred, no dimming
+            Transform holderParent = TableRoom.Current != null ? TableRoom.Current.BoardRect : canvas;
+            RectTransform root = Board.Rect(holderParent, "RondoBanner", 0f, 0f, 1280f, 720f);
             root.anchorMin = root.anchorMax = new Vector2(0.5f, 0.5f);
             root.pivot = new Vector2(0.5f, 0.5f);
             root.anchoredPosition = Vector2.zero;
@@ -65,10 +67,11 @@ namespace TDTS.UI
             var group = root.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
 
-            Board.Rect(root, "Dim", -400f, -200f, 2080f, 1120f).gameObject.AddComponent<Image>().color = new Color(10f / 255f, 8f / 255f, 8f / 255f, 0.35f);
+            if (TableRoom.Current == null)
+                Board.Rect(root, "Dim", -400f, -200f, 2080f, 1120f).gameObject.AddComponent<Image>().color = new Color(10f / 255f, 8f / 255f, 8f / 255f, 0.35f);
 
             // Wheel 400,120 420x420, border 10 charcoal, gold ring 6 (box-shadow 0 0 0 6px)
-            RectTransform holder = Board.Rect(root, "WheelHolder", 384f, 104f, 452f, 452f);
+            RectTransform holder = Board.Rect(root, "WheelHolder", 414f, 134f, 452f, 452f); // centred on the screen
             Board.Ellipse(holder, "Gold", 0f, 0f, 452f, 452f, UITheme.Gold);
             Board.Ellipse(holder, "Rim", 6f, 6f, 440f, 440f, UITheme.Charcoal);
             RectTransform wheel = Board.Rect(holder, "Wheel", 16f, 16f, 420f, 420f);
@@ -86,9 +89,9 @@ namespace TDTS.UI
             else BuildSlices(wheel);
 
             // Hub 580,300 80x80 (+5 border gold), pointer 598,96 (44 wide, 44 down), both above the wheel
-            RectTransform hub = Board.Ellipse(root, "Hub", 575f, 295f, 90f, 90f, UITheme.Charcoal, UITheme.Gold, 5f);
+            RectTransform hub = Board.Ellipse(root, "Hub", 595f, 315f, 90f, 90f, UITheme.Charcoal, UITheme.Gold, 5f);
             Board.Text(hub, "Label", "RONDO", 0f, 0f, 90f, 90f, 16f, UITheme.Gold, BoardFont.Title, align: TextAlignmentOptions.Center);
-            var pointer = Board.Rect(root, "Pointer", 598f, 96f, 44f, 44f).gameObject.AddComponent<RawImage>();
+            var pointer = Board.Rect(root, "Pointer", 618f, 126f, 44f, 44f).gameObject.AddComponent<RawImage>();
             pointer.texture = Board.Polygon(new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 1f) }, UITheme.Cream, 64, 64);
             pointer.raycastTarget = false;
 

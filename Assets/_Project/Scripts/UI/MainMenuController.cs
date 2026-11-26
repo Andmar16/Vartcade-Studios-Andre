@@ -210,7 +210,10 @@ namespace TDTS.UI
             if (!Application.isMobilePlatform)
             {
                 RectTransform quitSlot = Slot(art ? 86f : 58f);
-                quitSlot.offsetMax = new Vector2(left + (art ? 212f : 180f), quitSlot.offsetMax.y);
+                // Design feedback (Nov 26): centred under the row above
+                float quitW = art ? 212f : 180f;
+                quitSlot.offsetMin = new Vector2(left + (width - quitW) / 2f, quitSlot.offsetMin.y);
+                quitSlot.offsetMax = new Vector2(left + (width + quitW) / 2f, quitSlot.offsetMax.y);
                 Button quit = Chunky(quitSlot, "QUIT", new Color(0f, 0f, 0f, 0.25f), UITheme.Cream, 26, OnQuitPressed, shadowed: false, sprite: Skin("btn_quit"));
                 if (!art)
                 {

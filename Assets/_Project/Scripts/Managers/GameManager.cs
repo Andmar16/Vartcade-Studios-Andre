@@ -739,11 +739,6 @@ namespace TDTS.Managers
             bool isDay = currentState == GameState.DayPhase;
             string cardName = isDay ? card.FrontName : card.BackName;
 
-            if (isDay && card.HasMorningFront && card.frontUsed)
-            {
-                Tell(player, $"You've already used this {cardName}. The card stays in your hand, and its back still counts.");
-                return false;
-            }
 
             bool allowed =
                 (isDay && card.HasMorningFront) ||
@@ -780,15 +775,10 @@ namespace TDTS.Managers
                 return false;
             }
 
-            if (isDay)
-            {
-                card.frontUsed = true; // a played Morning card stays in hand, so its back still counts
-            }
-            else
-            {
-                player.hand.RemoveAt(handIndex);
-                discardPile.Add(card);
-            }
+            // Design feedback (Nov 26): an action card is discarded once it's used, Morning or Night
+            card.frontUsed = isDay;
+            player.hand.RemoveAt(handIndex);
+            discardPile.Add(card);
 
             LogAction(player, target == player ? $"{player.playerName} played {cardName} on their own hand."
                 : target != null ? $"{player.playerName} played {cardName} on {target.playerName}."

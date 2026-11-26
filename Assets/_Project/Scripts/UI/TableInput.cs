@@ -412,9 +412,10 @@ namespace TDTS.UI
         {
             // Small, at the bottom centre; grey until your Night actions are used
             skipButton = Board.Box(canvas, "EndNightTurn", 0f, 0f, 260f, 38f, Board.Hex("#2B2F33"), 19f, Board.Hex("#4A4A4A"), 2f);
-            skipButton.anchorMin = skipButton.anchorMax = new Vector2(0.5f, 0f);
-            skipButton.pivot = new Vector2(0.5f, 0f);
-            skipButton.anchoredPosition = new Vector2(0f, 6f * Board.S);
+            // Design feedback (Nov 26): at the top of the screen, clear of your hand
+            skipButton.anchorMin = skipButton.anchorMax = new Vector2(0.5f, 1f);
+            skipButton.pivot = new Vector2(0.5f, 1f);
+            skipButton.anchoredPosition = new Vector2(0f, -12f * Board.S);
             skipFill = Board.Box(skipButton, "Progress", 2f, 2f, 256f, 34f, UITheme.TealDark, 17f).GetComponent<Image>();
             skipLabel = Board.Text(skipButton, "Label", "", 0f, 0f, 260f, 38f, 13f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Center);
             Image hit = skipButton.GetComponent<Image>();

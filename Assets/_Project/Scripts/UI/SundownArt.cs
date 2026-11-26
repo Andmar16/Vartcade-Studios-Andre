@@ -116,6 +116,11 @@ namespace TDTS.UI
                 Vector2.zero, Vector2.one, new Vector2(skin != null ? 22f : 8f, skin != null ? 4f : 0f), new Vector2(skin != null ? -22f : -8f, 0f));
             label.text = text;
             if (skin != null) label.color = UITheme.Cream;
+            // One line always ("Save name" used to wrap): shrink to fit instead
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 12f;
+            label.fontSizeMax = size;
             return button;
         }
 
