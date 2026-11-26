@@ -292,8 +292,29 @@ namespace TDTS.UI
         /// are over get a red X, today a gold ring, and days the Doomsday Clock cut are greyed out.
         /// Click it to open the full Day counter.
         /// </summary>
+        private TextMeshProUGUI dialDay, dialLine;
+
+        /// <summary>
+        /// Art guide v3: the day/night porthole dial top-left, then DAY X OF 10 and the countdown. Click it for the
+        /// full Day counter. Falls back to the paper calendar when the dial art isn't in the project.
+        /// </summary>
+        private bool BuildDial()
+        {
+            if (!DayNightDial.Available) return false;
+            RectTransform holder = Board.Rect(board, "DialCorner", 14f, 8f, 340f, 140f);
+            if (DayNightDial.Create(holder, new Vector2(0f, 1f), new Vector2(100f, -100f)) == null) return false;
+            dialDay = Board.Text(holder, "Day", "DAY 1 OF 10", 140f, 30f, 200f, 34f, 28f, UITheme.Cream, BoardFont.Title, letterSpacing: 1f,
+                shadow: new Vector2(2f, 2f));
+            dialLine = Board.Text(holder, "Line", "", 141f, 66f, 200f, 18f, 13f, UITheme.WithAlpha(UITheme.Cream, 0.85f));
+            Image hit = holder.gameObject.AddComponent<Image>();
+            hit.color = new Color(0f, 0f, 0f, 0f);
+            holder.gameObject.AddComponent<Button>().onClick.AddListener(OpenDayCounter);
+            return true;
+        }
+
         private void BuildDayBox()
         {
+            if (BuildDial()) return;
             RectTransform page = Board.Rect(board, "Calendar", 20f, 12f, 150f, 124f);
             page.pivot = new Vector2(0.5f, 0.5f);
             page.anchoredPosition += new Vector2(75f * Board.S, -62f * Board.S);
@@ -322,9 +343,17 @@ namespace TDTS.UI
         private void RefreshDayBox()
         {
             bool night = view.CurrentState == GameState.NightPhase;
-            string key = $"{view.CurrentDay}|{view.SundownDay}|{night}|{view.CurrentDayRule}";
+            string key = $"{view.CurrentDay}|{view.SundownDay}|{night}|{view.CurrentDayRule}|{view.IsLocalTurn}";
             if (key == hudShown) return;
             hudShown = key;
+            if (dialDay != null)
+            {
+                int daysLeft = view.SundownDay - view.CurrentDay;
+                dialDay.text = $"DAY {view.CurrentDay} OF {view.SundownDay}";
+                dialLine.text = (daysLeft <= 0 ? "Sundown tonight" : daysLeft == 1 ? "Sundown tomorrow" : $"Sundown in {daysLeft} days")
+                                + (view.IsLocalTurn ? " · your turn" : "");
+                return;
+            }
             // A new Day: the day that just ended gets its X drawn on, then today's ring pops in
             bool newDay = calendarDayShown > 0 && view.CurrentDay > calendarDayShown;
             if ((calendarDayShown > 0 && night != calendarNightShown) || newDay) Motion.Punch(calendarPage, 0.12f, 0.45f);

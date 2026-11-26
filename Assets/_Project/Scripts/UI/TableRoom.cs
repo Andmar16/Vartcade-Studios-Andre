@@ -50,6 +50,39 @@ namespace TDTS.UI
 
         public RectTransform BoardRect => board;
 
+        // ---------- The design team's painted v3 room (Resources/RoomV3) ----------
+
+        /// <summary>The v3 painted room is in the project; otherwise the code-drawn room is used.</summary>
+        public static bool ArtRoom => ArtKit.Has("RoomV3/room_day1");
+
+        // Art guide v3: seats across the back at x 520 / 960 / 1400 of 1920, puppets 400 tall, feet behind the
+        // table edge (y 650). In board px (1280 x 720): x 347 / 640 / 933, edge 433.
+        private static readonly float[] ArtSeatX = { 0f, 520f, 960f, 1400f };
+        private const float ArtTableEdge = 650f, ArtPuppetHeight = 400f;
+        // Their cards lie at the table's far edge in front of them; the name tag sits on their chest (art guide p.6)
+        private static readonly Vector2[] ArtTagAt = { Vector2.zero, new Vector2(310f, 417f), new Vector2(603f, 417f), new Vector2(896f, 417f) };
+        private static Vector2 Tag(int seat) => ArtRoom ? ArtTagAt[seat] : TagAt[seat];
+        /// <summary>Where the Rondo wheel sits (board px): on the wall panel, or on the table's right in the painted room.</summary>
+        public static Vector2 RondoPlace => ArtRoom ? new Vector2(840f, 468f) : RondoSpot;
+        public static float RondoPlaceSize => ArtRoom ? 138f : RondoSize;
+        private static readonly Color LampLight = new Color32(0xFF, 0xD5, 0x8A, 255);
+
+        private Image baseNow, baseNext, artTable, artTableNight, artLamp, artLampNight;
+        private RectTransform fan, spider, artLight;
+        private TextMeshProUGUI calendarDays, clockDays;
+        private string baseShown = "";
+        private float baseFade = 1f;
+
+        /// <summary>Centre-placed rect in the 1920 x 1080 art frame (used by RoomDetails).</summary>
+        public static RectTransform Place(RectTransform rect, float x, float y, float width, float height)
+        {
+            rect.anchorMin = rect.anchorMax = new Vector2(x / 1920f, 1f - y / 1080f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(width, height);
+            rect.anchoredPosition = Vector2.zero;
+            return rect;
+        }
+
         /// <summary>Where the Rondo wheel hangs on the wall (top-left, board px) and how big it is.</summary>
         // Its panel mirrors the window across the lamp: 166 x 176 from (247, 70)
         public static readonly Vector2 RondoSpot = new Vector2(270f, 86f);
@@ -62,7 +95,8 @@ namespace TDTS.UI
             if (canvas == null) { enabled = false; return; }
             Transform root = canvas.rootCanvas.transform;
             BuildRoom(root);
-            gameObject.AddComponent<RoomProps>().Build(board); // the story in the room: radio, map, notes to find
+            // The painted room has its own props drawn in; the code room gets the clickable ones
+            if (!ArtRoom) gameObject.AddComponent<RoomProps>().Build(board); // the story in the room: radio, map, notes to find
             gameObject.AddComponent<RoomLife>().Build(board);  // the lamp sways, dust drifts, birds fly past
             gameObject.AddComponent<RondoOverlay>(); // board 07: the Rondo spin and result
             gameObject.AddComponent<TableInput>();   // drag, trade picker, focus view, Night pause
@@ -85,6 +119,11 @@ namespace TDTS.UI
             fillT.SetAsFirstSibling();
             fill = fillT.GetComponent<Image>();
             board.SetSiblingIndex(1);
+            if (ArtRoom)
+            {
+                BuildArtRoom();
+                return;
+            }
 
             // Wall planks: repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 80px, rgba(0,0,0,.08) 80px 82px), top 330
             for (float x = 80f; x < 1280f; x += 82f)
@@ -162,6 +201,152 @@ namespace TDTS.UI
             hole.color = new Color(0f, 0f, 0f, 0.62f);
             hole.raycastTarget = false;
             for (int i = 0; i < 4; i++) Plain(waitVignette, "Side", 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.62f));
+        }
+
+        /// <summary>
+        /// The v3 room (art guide pages 6-10): one painted backdrop per stage (Day 1-3 stocked, 4-7 thinning,
+        /// 8+ near Sundown, Night, and one per Rondo result) that cross-fade, with the moving bits as their own
+        /// sprites: the table, the lamp (swings), the fan blades (spin) and the spider (bobs on its thread).
+        /// The calendar and the red clock painted on the wall show the real days left.
+        /// </summary>
+        private void BuildArtRoom()
+        {
+            baseNow = ArtKit.Full(board, "Backdrop", ArtKit.Get("RoomV3/room_day1"));
+            baseNext = ArtKit.Full(board, "BackdropNext", null, new Color(1f, 1f, 1f, 0f));
+            baseShown = "day1";
+
+            calendarDays = SundownFonts.UseTitle(NewText("CalendarDays", board, 66, FontStyles.Normal, TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero));
+            Place(calendarDays.rectTransform, 728f, 300f, 120f, 84f);
+            calendarDays.color = new Color32(0x5A, 0x24, 0x20, 255);
+            clockDays = SundownFonts.UseTitle(NewText("ClockDays", board, 34, FontStyles.Normal, TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero));
+            Place(clockDays.rectTransform, 1232f, 408f, 60f, 40f);
+            clockDays.color = new Color32(0xFF, 0x4A, 0x3A, 255);
+
+            fan = ArtKit.Box(board, "FanBlades", ArtKit.Get("RoomV3/room_fan"), RoomArtLayout.Fan, new Vector2(1800f, 454f)).rectTransform;
+            spider = ArtKit.Box(board, "Spider", ArtKit.Get("RoomV3/room_spider"), RoomArtLayout.Spider).rectTransform;
+
+            // The lamp's pool lights the wall behind the players
+            artLight = NewRect("LampLight", board, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, Vector2.zero);
+            artLight.pivot = new Vector2(0.5f, 1f);
+            artLight.sizeDelta = new Vector2(900f, 620f);
+            artLight.anchoredPosition = new Vector2(0f, -250f);
+            var light = artLight.gameObject.AddComponent<RawImage>();
+            light.texture = PoolTexture();
+            light.color = UITheme.WithAlpha(LampLight, 0.12f);
+            light.raycastTarget = false;
+
+            seats = Board.Rect(board, "Seats", 0f, 0f, 1280f, 720f);
+            seatsFront = Board.Rect(board, "SeatedPlayers", 0f, 0f, 1280f, 720f);
+            spotlight = Board.Rect(board, "Spotlight", 0f, 0f, 300f, 420f);
+            var spot = spotlight.gameObject.AddComponent<RawImage>();
+            spot.texture = PoolTexture();
+            spot.color = new Color(1f, 0.85f, 0.55f, 0f);
+            spot.raycastTarget = false;
+
+            artTable = ArtKit.Box(board, "Table", ArtKit.Get("RoomV3/room_table"), RoomArtLayout.Table);
+            artTableNight = ArtKit.Box(board, "TableNight", ArtKit.Get("RoomV3/room_table_night"), RoomArtLayout.TableNight);
+            artTableNight.color = new Color(1f, 1f, 1f, 0f);
+
+            var hook = new Vector2(960f, 96f);
+            artLamp = ArtKit.Box(board, "Lamp", ArtKit.Get("RoomV3/room_lamp"), RoomArtLayout.Lamp, hook);
+            artLampNight = ArtKit.Box(board, "LampNight", ArtKit.Get("RoomV3/room_lamp_night"), RoomArtLayout.LampNight, hook);
+            artLampNight.color = new Color(1f, 1f, 1f, 0f);
+
+            // The draw pile, on the left of the table (art guide p.6); the Rondo wheel sits on the right
+            for (int i = 0; i < 3; i++)
+            {
+                RectTransform back = Board.Rect(board, "PileCard", 440f + 4f * i, 478f - 4f * i, 74f, 104f);
+                CardFace.DrawBack(back, null, 74f, 104f);
+                back.pivot = new Vector2(0.5f, 0.5f);
+                back.anchoredPosition += new Vector2(37f * Board.S, -52f * Board.S);
+                back.localEulerAngles = new Vector3(0f, 0f, (i - 1) * 3f);
+            }
+            pileLabel = Board.Text(board, "PileLabel", "Draw pile", 412f, 462f, 130f, 14f, 12f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Top);
+
+            ScreenOverlays.Create(board, true); // OV10 warm, OV7 paper, OV3 dusk, OV8 night (under the HUD)
+            nightTint = Plain(board, "NightTint", 0f, 0f, 1280f, 720f, new Color32(0x0A, 0x22, 0x2B, 0));
+
+            waitVignette = Board.Rect(board, "WaitVignette", 0f, 0f, 1280f, 720f);
+            var waitGroup = waitVignette.gameObject.AddComponent<CanvasGroup>();
+            waitGroup.alpha = 0f;
+            waitGroup.blocksRaycasts = false;
+            var hole = Board.Rect(waitVignette, "Hole", 0f, 0f, 520f, 600f).gameObject.AddComponent<RawImage>();
+            hole.texture = VignetteTexture(0f);
+            hole.color = new Color(0f, 0f, 0f, 0.45f);
+            hole.raycastTarget = false;
+            for (int i = 0; i < 4; i++) Plain(waitVignette, "Side", 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.45f));
+        }
+
+        /// <summary>Which painted backdrop fits now: Night, today's Rondo result, or the shelf stage for the days left.</summary>
+        private static string BackdropFor(IGameView v)
+        {
+            if (v.EyesClosed) return "night";
+            if (v.TodaysRondo.HasValue)
+            {
+                switch (v.TodaysRondo.Value)
+                {
+                    case RondoResult.Purge: return "purge";
+                    case RondoResult.TradingOnly: return "trading_only";
+                    case RondoResult.HungerDisaster: return "hunger";
+                    case RondoResult.Tornado: return "tornado";
+                    case RondoResult.DoomsdayClock: return "doomsday";
+                    case RondoResult.Blackout: return "blackout";
+                    case RondoResult.Outbreak: return "outbreak";
+                    case RondoResult.PeacefulDay: return "peaceful";
+                }
+            }
+            int left = v.SundownDay - v.CurrentDay + 1;
+            return left > 7 ? "day1" : left > 3 ? "day5" : "day9";
+        }
+
+        private void UpdateArtRoom()
+        {
+            bool still = GameSettings.ReduceMotion;
+            night = Mathf.MoveTowards(night, view.EyesClosed ? 1f : 0f, Time.deltaTime / 1.2f);
+
+            // Cross-fade to a new backdrop
+            string want = BackdropFor(view);
+            if (want != baseShown && baseFade >= 1f)
+            {
+                Sprite next = ArtKit.Get("RoomV3/room_" + want);
+                if (next != null)
+                {
+                    baseNext.sprite = next;
+                    baseFade = 0f;
+                    baseShown = want;
+                }
+            }
+            if (baseFade < 1f)
+            {
+                baseFade = still ? 1f : Mathf.MoveTowards(baseFade, 1f, Time.deltaTime / 1.2f);
+                baseNext.color = new Color(1f, 1f, 1f, baseFade);
+                if (baseFade >= 1f)
+                {
+                    baseNow.sprite = baseNext.sprite;
+                    baseNext.color = new Color(1f, 1f, 1f, 0f);
+                }
+            }
+
+            int left = Mathf.Max(0, view.SundownDay - view.CurrentDay + 1);
+            calendarDays.text = left.ToString();
+            clockDays.text = left.ToString("00");
+
+            // A01/A02: the lamp swings slowly and flickers now and then
+            float swing = still ? 0f : Mathf.Sin(Time.time * 0.8f) * 1.6f;
+            float flicker = still ? 1f : (Mathf.PerlinNoise(Time.time * 2.2f, 0.4f) > 0.86f ? 0.55f : 1f);
+            artLamp.rectTransform.localEulerAngles = artLampNight.rectTransform.localEulerAngles = new Vector3(0f, 0f, swing);
+            artLamp.color = new Color(flicker, flicker, flicker, 1f - night);
+            artLampNight.color = new Color(1f, 1f, 1f, night);
+            artLight.localEulerAngles = new Vector3(0f, 0f, swing);
+            artLight.GetComponent<RawImage>().color = UITheme.WithAlpha(LampLight, 0.12f * (1f - night) * flicker);
+            artTable.color = new Color(1f, 1f, 1f, 1f - night);
+            artTableNight.color = new Color(1f, 1f, 1f, night);
+            if (!still) fan.localEulerAngles = new Vector3(0f, 0f, fan.localEulerAngles.z - 420f * Time.deltaTime);
+            spider.anchoredPosition = new Vector2(0f, still ? 0f : -Mathf.Abs(Mathf.Sin(Time.time * 0.35f)) * 22f);
+            // The painted Night backdrop is already dark, so only a touch of tint
+            nightTint.color = new Color(nightTint.color.r, nightTint.color.g, nightTint.color.b, 0.12f * night);
         }
 
         /// <summary>An ellipse filling its box, as polygon points (0..1, top down).</summary>
@@ -264,6 +449,15 @@ namespace TDTS.UI
         /// <summary>Seats a puppet for the opponent this many seats after you, at the board's spot and scale 1.15.</summary>
         public Puppet SeatPuppet(int seatsAfterYou, int seatNumber)
         {
+            if (ArtRoom)
+            {
+                // Across the back, feet just behind the table edge; the left seat faces right, the sides turn in
+                int at = Mathf.Clamp(seatsAfterYou, 1, 3);
+                Vector2 feet = new Vector2(ArtSeatX[at] / 1920f, 1f - (ArtTableEdge + 70f) / 1080f);
+                Puppet drawn = Puppet.Create(seatsFront, feet, seatNumber, ArtPuppetHeight, seatNumber % 2 == 0, at == 1);
+                if (at != 2) drawn.Turn(1f);
+                return drawn;
+            }
             var s = SeatBox[Mathf.Clamp(seatsAfterYou, 1, 3)];
             float w = s.big ? 124f : 94f, h = s.big ? 148f : 140f;
             Vector2 foot = new Vector2((s.left + w / 2f) / 1280f, 1f - (s.top + h * 1.15f) / 720f);
@@ -275,6 +469,13 @@ namespace TDTS.UI
         private void Update()
         {
             if (view == null) { view = GameView.Current; if (view == null) return; }
+            if (ArtRoom)
+            {
+                UpdateArtRoom();
+                pileLabel.text = $"Draw pile · {view.DeckCount}";
+                UpdateWaitSpot();
+                return;
+            }
 
             // 04-1: the lamp goes out over 1.2 s and the room turns to its Night colours
             night = Mathf.MoveTowards(night, view.EyesClosed ? 1f : 0f, Time.deltaTime / 1.2f);
@@ -295,13 +496,22 @@ namespace TDTS.UI
 
             if (view.CurrentDay != skyDay || view.EyesClosed != skyNight) PaintWindow(view.CurrentDay, view.SundownDay, view.EyesClosed);
 
-            // 05-2: someone else's Day turn: the room darkens except around their seat
+            UpdateWaitSpot();
+        }
+
+        /// <summary>05-2: someone else's Day turn: the room darkens except around their seat.</summary>
+        private void UpdateWaitSpot()
+        {
             int seat = SeatOf(view.ActivePlayer);
             bool spot = seat > 0 && !view.IsLocalTurn && view.CurrentState == GameState.DayPhase && !view.EyesClosed;
             if (spot)
             {
-                var s = SeatBox[seat];
-                PlaceWaitVignette(s.left + (s.big ? 62f : 47f), s.top + 125f);
+                if (ArtRoom) PlaceWaitVignette(ArtSeatX[seat] / Board.S, 300f);
+                else
+                {
+                    var s = SeatBox[seat];
+                    PlaceWaitVignette(s.left + (s.big ? 62f : 47f), s.top + 125f);
+                }
             }
             var group = waitVignette.GetComponent<CanvasGroup>();
             group.alpha = Mathf.MoveTowards(group.alpha, spot ? 1f : 0f, Time.deltaTime * 3f);
@@ -355,7 +565,8 @@ namespace TDTS.UI
                     Transform pile = cluster.Find("DrawPile");
                     if (pile != null)
                     {
-                        PlaceOnBoard((RectTransform)pile, 600f, 440f, 90f, 114f);
+                        if (ArtRoom) PlaceOnBoard((RectTransform)pile, 437f, 470f, 90f, 114f);
+                        else PlaceOnBoard((RectTransform)pile, 600f, 440f, 90f, 114f);
                         foreach (Graphic g in pile.GetComponentsInChildren<Graphic>(true))
                             if (g.transform != pile) g.gameObject.SetActive(false);
                         Image hit = pile.GetComponent<Image>();
@@ -366,8 +577,8 @@ namespace TDTS.UI
                     Transform wheel = cluster.Find("RondoWheel");
                     if (wheel != null)
                     {
-                        PlaceOnBoard((RectTransform)wheel, RondoSpot.x, RondoSpot.y, RondoSize, RondoSize);
-                        wheel.localScale = Vector3.one * (RondoSize * Board.S / 212f);
+                        PlaceOnBoard((RectTransform)wheel, RondoPlace.x, RondoPlace.y, RondoPlaceSize, RondoPlaceSize);
+                        wheel.localScale = Vector3.one * (RondoPlaceSize * Board.S / 212f);
                         ((RectTransform)wheel).sizeDelta = Vector2.one * 212f;
                     }
                     // The board has no running log on the table; the banners and the morning recap tell the story
@@ -419,7 +630,7 @@ namespace TDTS.UI
         private void PlaceZone(Transform zone, int seat)
         {
             if (zone == null) return;
-            Vector2 tag = TagAt[seat];
+            Vector2 tag = Tag(seat);
             PlaceOnBoard((RectTransform)zone, tag.x - 16f, tag.y - 4f, 200f, 104f);
         }
 

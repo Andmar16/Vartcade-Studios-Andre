@@ -43,6 +43,15 @@ namespace TDTS.UI
             shadow.raycastTarget = false;
 
             if (selected) Board.Box(root, "Ring", -3f, -3f, w + 6f, h + 6f, UITheme.Gold, 11f);
+
+            // The design team's illustration when it's in the project (Resources/Cards); the drawn card otherwise
+            Sprite picture = card != null ? CardArt.Side(card, showBack) : null;
+            if (picture != null)
+            {
+                ArtFace(root, picture, w, h);
+                if (!showBack && card.HasMorningFront && card.frontUsed) UsedStamp(root, w, h);
+                return;
+            }
             if (showBack)
             {
                 DrawBack(root, card, w, h);
@@ -87,7 +96,22 @@ namespace TDTS.UI
                 label.fontSizeMax = (small ? 10f : w * 0.15f) * Board.S;
             }
 
-            if (card.HasMorningFront && card.frontUsed)
+            if (card.HasMorningFront && card.frontUsed) UsedStamp(face, w, h);
+        }
+
+        /// <summary>A card illustration filling the card, with rounded corners.</summary>
+        private static void ArtFace(RectTransform root, Sprite art, float w, float h)
+        {
+            RectTransform mask = Board.Box(root, "ArtMask", 0f, 0f, w, h, Color.white, Mathf.Min(8f, w * 0.08f));
+            mask.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+            var image = Board.Rect(mask, "Art", 0f, 0f, w, h).gameObject.AddComponent<Image>();
+            image.sprite = art;
+            image.preserveAspect = false;
+            image.raycastTarget = false;
+        }
+
+        private static void UsedStamp(RectTransform face, float w, float h)
+        {
             {
                 // Board 04: veil rgba(40,40,40,.55); stamp centred at 50% / 45%, rotate(-14deg), 3 px brick border,
                 // cream, Anton (17 % of the width), padding 3 8, letter-spacing 1
@@ -106,6 +130,12 @@ namespace TDTS.UI
         /// <summary>The Sundown back (board 03 draw pile): navy, rust frame inset 6, stripes, a half sun in the middle.</summary>
         public static void DrawBack(RectTransform root, CardData peeked, float w, float h)
         {
+            Sprite art = peeked == null ? CardArt.FaceDown() : CardArt.Back(peeked);
+            if (art != null)
+            {
+                ArtFace(root, art, w, h);
+                return;
+            }
             RectTransform face = Board.Box(root, "Back", 0f, 0f, w, h, UITheme.SkyMid, 8f, Ink, 2f);
             if (peeked == null)
             {
