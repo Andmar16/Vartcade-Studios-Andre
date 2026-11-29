@@ -58,3 +58,27 @@ Approved by Andre and added to the branch. Everything falls back to the older co
 Layout changes: the table's far edge is now y = 650 (was 556), seats at x 520 / 960 / 1400, puppets 400 px tall
 (were 300), side seats turned slightly in. The positions of the separate pieces are in `RoomArtLayout.cs`,
 written by `src/export_game.py`. To re-export: `python3 export_game.py room|street|ui|dial|wheel|overlays`.
+
+## Five and six players (Nov 29): Option B picked
+
+![6 players](renders/six_players/six_players_B_in_play.jpg)
+
+The scene only had zones for 3 opponents, so players 5 and 6 had no seat. Now up to 5 opponents sit at the table.
+Option B was picked over A (one long back row, `six_players_A_not_picked.jpg`).
+
+| Opponents | Seats after you, in turn order (going round to your left) |
+|---|---|
+| 1-3 | back left (520), back middle (960), back right (1400), as before |
+| 4 | left end, back left, back right, right end |
+| 5 | left end, back left, back middle, back right, right end |
+
+- **End seats** stand at x 290 / 1630 with their feet at y 900, 430 px tall, turned in. They sit *behind* the
+  table like everyone else; the table's corners cover their laps, so no extra art is needed.
+- **Their cards** lie on the table's end in front of them, turned sideways toward their owner (z 270 left, 90 right).
+  Name tag and cards: left zone centred (330, 830), right zone (1470, 830).
+- **Code:** `TableRoom.Spot`, `SpotFor`, `PlaceZone`, `CardFacing`, `SeatPuppet(Spot, seat)`. `TableRoom` copies the
+  scene's `PlayerRight` zone as `PlayerSeat4` and `PlayerSeat5` in `Awake`; each zone moves to its spot once it
+  knows how many are playing (`PlayerZoneController.PlaceAtSpot`). Empty seats show nothing.
+- **To check in Unity:** the right end seat sits close to the action buttons and the Rondo wheel; the end zones'
+  card rows at 150 px tall; 4- and 5-player games, not just 6.
+- Mockups: `src/six.py` (room) and `src/six_board.py` (HUD on top).

@@ -14,7 +14,7 @@ namespace TDTS.UI
     /// </summary>
     public class PlayerZoneController : MonoBehaviour
     {
-        [Tooltip("Seats after you in turn order: 1 = left, 2 = top, 3 = right.")]
+        [Tooltip("Seats after you in turn order (1-5). Where that is at the table depends on how many are playing: see TableRoom.SpotFor.")]
         [SerializeField] private int seatsAfterYou = 1;
         [SerializeField] private TextMeshProUGUI label;
         [SerializeField] private Color selectedColor = new Color32(0xE8, 0x82, 0x3A, 255);
@@ -31,6 +31,11 @@ namespace TDTS.UI
         private RectTransform puppetWindow;
         private Puppet puppet;
         private int puppetSeat;
+        private TableRoom.Spot spot, puppetSpot;
+        private bool placed;
+
+        /// <summary>Used for the extra zones (seats 4 and 5) that TableRoom copies from the scene's right zone.</summary>
+        public void SetSeat(int seatsAfter) => seatsAfterYou = seatsAfter;
 
         private void Start()
         {
@@ -88,10 +93,17 @@ namespace TDTS.UI
             {
                 label.text = "";
                 LayOutCards(null);
+                // An empty seat in a smaller game: nothing at the table
+                if (TableRoom.Current != null)
+                {
+                    if (background != null) background.color = Color.clear;
+                    if (puppet != null) { Destroy(puppet.gameObject); puppet = null; puppetSeat = 0; }
+                }
                 return;
             }
 
             var players = GameView.Current.Players;
+            PlaceAtSpot(players.Count - 1);
             int turn = 0;
             for (int i = 0; i < players.Count; i++)
                 if (players[i] == p) turn = i + 1;
@@ -129,13 +141,14 @@ namespace TDTS.UI
         /// <summary>Their puppet, numbered by their seat in the turn order.</summary>
         private void ShowPuppet(int seat)
         {
-            if (seat == puppetSeat) return;
+            if (seat == puppetSeat && (TableRoom.Current == null || spot == puppetSpot)) return;
             if (puppet != null) Destroy(puppet.gameObject);
             puppetSeat = seat;
+            puppetSpot = spot;
             // Seated behind the table in the room (wireframe 03-2); a small bust if there's no room
             if (TableRoom.Current != null)
             {
-                puppet = TableRoom.Current.SeatPuppet(seatsAfterYou, seat);
+                puppet = TableRoom.Current.SeatPuppet(spot, seat);
                 return;
             }
             if (puppetWindow == null) return;
@@ -162,13 +175,28 @@ namespace TDTS.UI
             PlayerData p = GetPlayer();
             bool forYou = p != null && !view.EyesClosed
                 && ((view.IsLocalTurn && view.CurrentState == GameState.DayPhase) || view.SelectedTarget == p);
-            float facing = seatsAfterYou == 1 ? 200f : seatsAfterYou == 3 ? 160f : 180f;
+            float facing = TableRoom.CardFacing(placed ? spot : TableRoom.SpotFor(seatsAfterYou, 3));
             float target = forYou ? 0f : facing;
             float k = GameSettings.ReduceMotion ? 1f : 1f - Mathf.Exp(-7f * Time.unscaledDeltaTime);
             float z = Mathf.LerpAngle(fan.localEulerAngles.z, target, k);
             fan.localEulerAngles = new Vector3(0f, 0f, z);
             float scale = Mathf.Lerp(fan.localScale.x, forYou ? 1.08f : 0.94f, k);
             fan.localScale = new Vector3(scale, scale, 1f);
+        }
+
+        /// <summary>
+        /// Moves this zone to its place at the table for this many opponents: the back edge with up to
+        /// 3, the table's ends for the first and last of 4 or 5. The puppet follows on the next ShowPuppet.
+        /// </summary>
+        private void PlaceAtSpot(int opponents)
+        {
+            if (TableRoom.Current == null) return;
+            TableRoom.Spot next = TableRoom.SpotFor(seatsAfterYou, opponents);
+            if (placed && next == spot) return;
+            spot = next;
+            placed = true;
+            TableRoom.PlaceZone((RectTransform)transform, spot);
+            shownHand = ""; // the card area changed size
         }
 
         // Highlights stay a little see-through, like the panel itself

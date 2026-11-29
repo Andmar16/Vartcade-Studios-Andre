@@ -33,6 +33,84 @@ namespace TDTS.UI
         private static float[] SeatX => ArtRoom ? SeatXArt : SeatXCode;
         private static float PuppetHeight => ArtRoom ? 400f : 300f;
 
+        // ---------- Where opponents sit (up to 5) ----------
+
+        /// <summary>
+        /// A place at the table. Up to 3 opponents share the back edge. With 4 or 5, the first and last
+        /// opponent in turn order move to the table's ends: nearer you, a little bigger, and still behind
+        /// the table, so its corners cover their laps.
+        /// </summary>
+        public enum Spot { BackLeft, BackMid, BackRight, LeftEnd, RightEnd }
+
+        /// <summary>Six players at most, so five opponents.</summary>
+        public const int MaxOpponents = 5;
+
+        /// <summary>The spot for the opponent this many seats after you, going round to your left.</summary>
+        public static Spot SpotFor(int seatsAfterYou, int opponents)
+        {
+            int s = Mathf.Clamp(seatsAfterYou, 1, MaxOpponents);
+            if (opponents <= 3) return s == 1 ? Spot.BackLeft : s == 2 ? Spot.BackMid : Spot.BackRight;
+            if (opponents == 4) return s == 1 ? Spot.LeftEnd : s == 2 ? Spot.BackLeft : s == 3 ? Spot.BackRight : Spot.RightEnd;
+            return s == 1 ? Spot.LeftEnd : s == 2 ? Spot.BackLeft : s == 3 ? Spot.BackMid : s == 4 ? Spot.BackRight : Spot.RightEnd;
+        }
+
+        /// <summary>Opponents in the current game (3 before a game is known).</summary>
+        public static int Opponents => GameView.Current?.Players == null ? 3 : Mathf.Max(0, GameView.Current.Players.Count - 1);
+
+        private static bool IsEnd(Spot s) => s == Spot.LeftEnd || s == Spot.RightEnd;
+
+        /// <summary>Centre x of the seat, in 1920 x 1080 reference pixels.</summary>
+        public static float SpotX(Spot s)
+        {
+            switch (s)
+            {
+                case Spot.BackLeft: return SeatX[1];
+                case Spot.BackMid: return SeatX[2];
+                case Spot.BackRight: return SeatX[3];
+                case Spot.LeftEnd: return ArtRoom ? 290f : 210f;
+                default: return ArtRoom ? 1630f : 1710f;
+            }
+        }
+
+        /// <summary>Where the bottom of the cut-out stands (y from the top). The ends sit lower, behind the table corners.</summary>
+        private static float SpotFeet(Spot s) => IsEnd(s) ? (ArtRoom ? 900f : TableEdgeY + 260f) : TableEdgeY + (ArtRoom ? 70f : 60f);
+
+        private static float SpotHeight(Spot s) => IsEnd(s) ? (ArtRoom ? 430f : 320f) : PuppetHeight;
+
+        /// <summary>The cast art faces left; seats on the left of the table turn to look in toward the middle.</summary>
+        private static bool SpotFacesRight(Spot s) => s == Spot.BackLeft || s == Spot.LeftEnd;
+
+        /// <summary>
+        /// How their cards lie on the table (z rotation), with the fronts facing their owner:
+        /// upside down to you at the back, sideways at the ends.
+        /// </summary>
+        public static float CardFacing(Spot s)
+        {
+            switch (s)
+            {
+                case Spot.BackLeft: return 200f;
+                case Spot.BackRight: return 160f;
+                case Spot.LeftEnd: return 270f;
+                case Spot.RightEnd: return 90f;
+                default: return 180f;
+            }
+        }
+
+        /// <summary>
+        /// Puts an opponent's zone (name tag + their cards) at their spot: along the back edge for the
+        /// back seats, on the table's end in front of them for the end seats.
+        /// </summary>
+        public static void PlaceZone(RectTransform zone, Spot s)
+        {
+            if (zone == null) return;
+            switch (s)
+            {
+                case Spot.LeftEnd: Place(zone, ArtRoom ? 330f : 250f, TableEdgeY + 180f, 250f, 150f); break;
+                case Spot.RightEnd: Place(zone, ArtRoom ? 1470f : 1560f, TableEdgeY + 180f, 230f, 150f); break;
+                default: Place(zone, SpotX(s), TableEdgeY + 64f, s == Spot.BackMid ? 440f : 400f, 112f); break;
+            }
+        }
+
         // v3 room pieces (all in the 1920 x 1080 frame the art was painted in)
         private Image baseNow, baseNext, artTable, artTableNight, artLamp, artLampNight;
         private RectTransform fan, spider;
@@ -289,14 +367,16 @@ namespace TDTS.UI
 
         // ---------- Seats ----------
 
-        /// <summary>Seats a puppet for the opponent this many seats after you, behind the table edge.</summary>
-        public Puppet SeatPuppet(int seatsAfterYou, int seatNumber)
+        /// <summary>Seats a puppet for the opponent this many seats after you, behind the table.</summary>
+        public Puppet SeatPuppet(int seatsAfterYou, int seatNumber) => SeatPuppet(SpotFor(seatsAfterYou, Opponents), seatNumber);
+
+        /// <summary>Seats a puppet at a spot. Every seat is behind the table; the table's corners cover the end seats' laps.</summary>
+        public Puppet SeatPuppet(Spot spot, int seatNumber)
         {
-            float x = SeatX[Mathf.Clamp(seatsAfterYou, 1, 3)] / 1920f;
-            // The cast art faces left; whoever sits on the left of the table turns to look in toward the middle
-            float feet = TableEdgeY + (ArtRoom ? 70f : 60f);
-            Puppet puppet = Puppet.Create(seats, new Vector2(x, 1f - feet / 1080f), seatNumber, PuppetHeight, seatNumber % 2 == 0, seatsAfterYou == 1);
-            if (ArtRoom && seatsAfterYou != 2) puppet.Turn(1f); // side seats are turned a little toward the middle
+            float x = SpotX(spot) / 1920f;
+            float feet = SpotFeet(spot);
+            Puppet puppet = Puppet.Create(seats, new Vector2(x, 1f - feet / 1080f), seatNumber, SpotHeight(spot), seatNumber % 2 == 0, SpotFacesRight(spot));
+            if (ArtRoom && spot != Spot.BackMid) puppet.Turn(1f); // side seats are turned a little toward the middle
             return puppet;
         }
 
@@ -323,7 +403,12 @@ namespace TDTS.UI
             PlayerData active = view.ActivePlayer;
             int seat = SeatOf(active);
             bool spot = seat > 0 && !view.IsLocalTurn && view.CurrentState == GameState.DayPhase && !isNight;
-            if (spot) spotlight.anchorMin = spotlight.anchorMax = new Vector2(SeatX[seat] / 1920f, 1f - (ArtRoom ? 470f : 380f) / 1080f);
+            if (spot)
+            {
+                Spot at = SpotFor(seat, Opponents);
+                float y = IsEnd(at) ? SpotFeet(at) - SpotHeight(at) * 0.6f : (ArtRoom ? 470f : 380f);
+                spotlight.anchorMin = spotlight.anchorMax = new Vector2(SpotX(at) / 1920f, 1f - y / 1080f);
+            }
             var spotImage = spotlight.GetComponent<RawImage>();
             spotImage.color = new Color(1f, 0.85f, 0.55f, Mathf.MoveTowards(spotImage.color.a, spot ? 0.28f : 0f, Time.deltaTime * 2f));
             dimmer.color = new Color(0f, 0f, 0f, Mathf.MoveTowards(dimmer.color.a, spot ? 0.25f : 0f, Time.deltaTime * 2f));
@@ -332,7 +417,7 @@ namespace TDTS.UI
         private int SeatOf(PlayerData player)
         {
             if (player == null || view == null) return 0;
-            for (int i = 1; i <= 3; i++) if (view.GetPlayerAfterLocal(i) == player) return i;
+            for (int i = 1; i <= MaxOpponents; i++) if (view.GetPlayerAfterLocal(i) == player) return i;
             return 0;
         }
 
@@ -360,9 +445,24 @@ namespace TDTS.UI
             {
                 Stretch((RectTransform)tableArea);
                 DisableLayout(tableArea);
-                PlaceZone(tableArea.Find("PlayerLeft"), SeatX[1], 400f);
-                PlaceZone(tableArea.Find("PlayerTop"), SeatX[2], 440f);
-                PlaceZone(tableArea.Find("PlayerRight"), SeatX[3], 400f);
+                PlaceZone((RectTransform)tableArea.Find("PlayerLeft"), Spot.BackLeft);
+                PlaceZone((RectTransform)tableArea.Find("PlayerTop"), Spot.BackMid);
+                PlaceZone((RectTransform)tableArea.Find("PlayerRight"), Spot.BackRight);
+
+                // The scene has zones for 3 opponents; seats 4 and 5 (5-6 player games) are copies of the
+                // right one. This runs in Awake, before any zone's Start, so the copies build themselves.
+                // Each zone moves to its spot once it knows how many are playing.
+                Transform right = tableArea.Find("PlayerRight");
+                if (right != null && right.GetComponent<PlayerZoneController>() != null)
+                {
+                    for (int s = 4; s <= MaxOpponents; s++)
+                    {
+                        if (tableArea.Find($"PlayerSeat{s}") != null) continue;
+                        GameObject extra = UnityEngine.Object.Instantiate(right.gameObject, right.parent);
+                        extra.name = $"PlayerSeat{s}";
+                        extra.GetComponent<PlayerZoneController>().SetSeat(s);
+                    }
+                }
 
                 Transform cluster = tableArea.Find("CenterCluster");
                 if (cluster != null)
@@ -426,11 +526,6 @@ namespace TDTS.UI
             }
         }
 
-        private static void PlaceZone(Transform zone, float x, float width)
-        {
-            if (zone == null) return;
-            Place((RectTransform)zone, x, TableEdgeY + 64f, width, 112f);
-        }
 
         /// <summary>Moves a piece to a spot (centre, in reference pixels from the top-left), keeping its size.</summary>
         private static void Keep(Transform piece, float x, float y)
