@@ -352,16 +352,21 @@ namespace TDTS.UI
             // The shop: a little sari-sari stall; tap it to DRESS UP. Your CANS hang on a tag.
             var shop = NewRect("Shop", mirror, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-210f, 0f), new Vector2(210f, 258f));
             Image stall = shop.gameObject.AddComponent<Image>();
-            stall.sprite = ArtKit.Get("UI3/shop");
+            stall.sprite = ArtKit.Get("UI3/shop_open") ?? ArtKit.Get("UI3/shop"); // open for business: goods on the shelves
             var open = shop.gameObject.AddComponent<Button>();
             open.targetGraphic = stall;
             open.colors = Tints(Color.white);
             open.onClick.AddListener(OnShopPressed);
             shop.gameObject.AddComponent<MenuButtonFx>();
+            // The DRESS UP button sits in the open counter window, the middle of the bottom row (shop_open: x 187-428,
+            // y 236-335 of 620 x 380)
+            var counter = NewRect("DressUp", shop, new Vector2(184f / 620f, 50f / 380f), new Vector2(431f / 620f, 140f / 380f), Vector2.zero, Vector2.zero);
+            Chunky(counter, "DRESS UP", UITheme.Brick, UITheme.Cream, 26, OnShopPressed, sprite: Skin("btn_small"));
             Tag(shop, "Sign", "TINDAHAN", new Vector2(0.5f, 1f), new Vector2(-90f, -2f), new Vector2(90f, 40f), UITheme.Cream, UITheme.Charcoal, 28, -2f);
             Tag(shop, "Open", "OPEN", new Vector2(1f, 1f), new Vector2(-70f, -96f), new Vector2(16f, -56f), new Color32(0x3E, 0x7A, 0x34, 255), UITheme.Cream, 26, 12f);
             // CANS: 1 per Supply card you held at Sundown, +10 for a bunker seat
-            Tag(shop, "Cans", $"{Wardrobe.Cans}<size=50%> CANS</size>", new Vector2(0f, 1f), new Vector2(-36f, -112f), new Vector2(84f, -64f), UITheme.Gold, UITheme.Charcoal, 26, -6f);
+            // hung off the stall's left side, so it covers none of the goods
+            Tag(shop, "Cans", $"{Wardrobe.Cans}<size=50%> CANS</size>", new Vector2(0f, 0f), new Vector2(-100f, 146f), new Vector2(24f, 196f), UITheme.Gold, UITheme.Charcoal, 26, -6f);
             // Design feedback (Nov 26): the caption sits on the red awning (the stall's roof)
             var note = NewText("Note", shop, 15, FontStyles.Bold, TextAlignmentOptions.Center,
                 new Vector2(0.06f, 0.8f), new Vector2(0.94f, 0.93f), Vector2.zero, Vector2.zero);

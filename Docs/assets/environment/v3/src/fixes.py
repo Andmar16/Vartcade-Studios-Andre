@@ -72,7 +72,7 @@ a = load('c1')
 burn = poly_mask(a.shape, [(198, 156), (218, 156), (216, 192), (204, 194), (198, 176)]) & light(a)
 burn = ndimage.binary_dilation(burn, iterations=1) & (light(a) | (a[..., 3] < 250)) & poly_mask(a.shape, [(196, 154), (220, 154), (218, 196), (202, 196), (196, 176)])
 copy_texture(a, burn, 0, -36)
-iris(a, (48, 156, 86, 174), (72, 166.5), 5.2, SK.IRIS['c1'])
+iris(a, (48, 156, 86, 174), (61, 166.3), 5.4, SK.IRIS['c1'])   # looks the way her face is turned, like her near eye
 save(a, 'c1')
 
 # ---- C6: the right ear filled with skin (a shade darker), and both eyes looking forward

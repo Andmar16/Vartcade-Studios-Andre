@@ -34,24 +34,24 @@ namespace TDTS.UI
             new Member("GAME DEVELOPER", "Jairus Carl Esteban", "esteban"),
             new Member("GAME DESIGNER", "Andrea Marie Barros", "barros"),
             new Member("GAME ARTIST", "Rico Lyndon Cuevas", "cuevas"),
-            new Member("DEVLOGS & GUILD", "Klarence Geriz Dalagan Cabrera", ""),
+            new Member("DEVLOGS & GUILD", "Klarence Geriz Dalagan Cabrera", "anonymous"), // an anonymous profile picture until there is a photo
         };
 
         private const string MadeWith =
             "<size=120%><b>TEN DAYS TO SUNDOWN</b></size>\n" +
-            "<color=#C9BBA6>a game by VARTCADE STUDIO · BSIT 3-4</color>\n\n" +
-            "<color=#E5A836>ILLUSTRATIONS</color>\n" +
+            "<color=#6A5A48>a game by VARTCADE STUDIO · BSIT 3-4</color>\n\n" +
+            "<color=#B53B32>ILLUSTRATIONS</color>\n" +
             "Andrea Marie Barros · Rex Jean Villa · Rico Lyndon Cuevas\n\n" +
-            "<color=#E5A836>ONLINE</color>\n" +
+            "<color=#B53B32>ONLINE</color>\n" +
             "Unity Multiplayer Services and Relay\n\n" +
-            "<color=#E5A836>MUSIC</color>\n" +
+            "<color=#B53B32>MUSIC</color>\n" +
             "Played on the GeneralUser GS soundfont by S. Christian Collins\n\n" +
-            "<color=#E5A836>FONTS</color>\n" +
+            "<color=#B53B32>FONTS</color>\n" +
             "Anton (SIL Open Font License) · Roboto (Apache License 2.0) · Special Elite (Apache License 2.0)";
 
         // At the very end: every tool the team used (Dec 1)
         private const string Tools =
-            "<color=#E5A836>TOOLS WE USED</color>\n" +
+            "<color=#B53B32>TOOLS WE USED</color>\n" +
             "CapCut · Unity · Krita · Procreate · ibisPaint · Claude · GitHub";
 
         private const float CardW = 330f, CardH = 440f, PhotoSize = 300f, RowGap = 40f;
@@ -79,7 +79,20 @@ namespace TDTS.UI
 
         private void Build()
         {
-            var panel = NewPanel("Panel", overlay, new Vector2(-840f, -500f), new Vector2(840f, 500f));
+            // A framed cork board made for this screen (UI3/credits_board, 1680 x 1000, so nothing is stretched); the
+            // grey pop-up panel only if the art is missing
+            RectTransform panel;
+            Sprite boardArt = ArtKit.Get("UI3/credits_board");
+            if (boardArt != null)
+            {
+                panel = NewRect("Board", overlay, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-840f, -500f), new Vector2(840f, 500f));
+                Image board = panel.gameObject.AddComponent<Image>();
+                board.sprite = boardArt;
+                var boardShadow = panel.gameObject.AddComponent<Shadow>();
+                boardShadow.effectColor = new Color(0f, 0f, 0f, 0.5f);
+                boardShadow.effectDistance = new Vector2(0f, -12f);
+            }
+            else panel = NewPanel("Panel", overlay, new Vector2(-840f, -500f), new Vector2(840f, 500f));
             FitToHeight(panel, overlay, 1000f); // all of it shows on wide phones
 
             var title = SundownFonts.Poster(NewText("Title", panel, 64, FontStyles.Normal, TextAlignmentOptions.Center,
@@ -91,9 +104,9 @@ namespace TDTS.UI
             studio.characterSpacing = 6f;
             studio.color = UITheme.Gold;
 
-            // The scrolling roll
-            var viewport = NewRect("Viewport", panel, Vector2.zero, Vector2.one, new Vector2(60f, 120f), new Vector2(-60f, -172f));
-            viewport.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.28f);
+            // The scrolling roll: the cork shows through; a brass scrollbar on the right
+            var viewport = NewRect("Viewport", panel, Vector2.zero, Vector2.one, new Vector2(64f, 112f), new Vector2(-104f, -186f));
+            viewport.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0f); // catches drags; invisible
             viewport.gameObject.AddComponent<RectMask2D>();
             var content = NewRect("Content", viewport, new Vector2(0f, 1f), Vector2.one, Vector2.zero, Vector2.zero);
             content.pivot = new Vector2(0.5f, 1f);
@@ -105,8 +118,9 @@ namespace TDTS.UI
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 40f;
             viewport.gameObject.AddComponent<ScrollWatcher>().owner = this;
+            BuildScrollbar(panel);
 
-            float width = 1560f; // the viewport's width at 1920 x 1080
+            float width = 1680f - 64f - 104f; // the viewport's width
             float y = 30f;
 
             // The team: 4 polaroids a row
@@ -123,12 +137,13 @@ namespace TDTS.UI
             y += Mathf.Ceil(Team.Length / (float)columns) * (CardH + RowGap) + 20f;
 
             // The game and what it was made with
+            Note(content, y, 540f, 1.2f);
             var made = NewText("MadeWith", content, 28, FontStyles.Normal, TextAlignmentOptions.Top,
-                new Vector2(0f, 1f), Vector2.one, new Vector2(80f, -(y + 500f)), new Vector2(-80f, -y));
+                new Vector2(0f, 1f), Vector2.one, new Vector2(150f, -(y + 520f)), new Vector2(-150f, -(y + 30f)));
             made.text = MadeWith;
-            made.color = UITheme.Cream;
+            made.color = UITheme.Charcoal;
             made.lineSpacing = 6f;
-            y += 520f;
+            y += 580f;
 
             // The group photo, then the sign-off
             Sprite group = ArtKit.Get("Credits/team");
@@ -143,14 +158,16 @@ namespace TDTS.UI
                 image.preserveAspect = true;
                 image.raycastTarget = false;
                 photo.localEulerAngles = new Vector3(0f, 0f, -1.5f);
+                Pin(photo, 10f);
                 y += 700f;
             }
+            Note(content, y, 150f, -0.8f);
             var tools = NewText("Tools", content, 30, FontStyles.Normal, TextAlignmentOptions.Top,
-                new Vector2(0f, 1f), Vector2.one, new Vector2(80f, -(y + 110f)), new Vector2(-80f, -y));
+                new Vector2(0f, 1f), Vector2.one, new Vector2(150f, -(y + 140f)), new Vector2(-150f, -(y + 26f)));
             tools.text = Tools;
-            tools.color = UITheme.Cream;
+            tools.color = UITheme.Charcoal;
             tools.lineSpacing = 8f;
-            y += 130f;
+            y += 180f;
 
             var thanks = SundownFonts.Poster(NewText("Thanks", content, 54, FontStyles.Normal, TextAlignmentOptions.Center,
                 new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -(y + 90f)), new Vector2(0f, -y)));
@@ -164,14 +181,75 @@ namespace TDTS.UI
             StartCoroutine(PopIn());
         }
 
+        /// <summary>A section heading on a dark tag pinned to the cork.</summary>
         private static void Heading(RectTransform content, string text, ref float y)
         {
-            var label = SundownFonts.UseTitle(NewText(text, content, 36, FontStyles.Normal, TextAlignmentOptions.Center,
-                new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -(y + 50f)), new Vector2(0f, -y)));
+            var tag = NewRect(text, content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-170f, -(y + 58f)), new Vector2(170f, -y));
+            Rounded(tag.gameObject.AddComponent<Image>(), UITheme.Charcoal, 8).raycastTarget = false;
+            var edge = tag.gameObject.AddComponent<Outline>();
+            edge.effectColor = UITheme.Gold;
+            edge.effectDistance = new Vector2(2f, -2f);
+            tag.localEulerAngles = new Vector3(0f, 0f, 1.2f);
+            var label = SundownFonts.UseTitle(NewText("Label", tag, 36, FontStyles.Normal, TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.one, Vector2.zero, new Vector2(0f, -2f)));
             label.text = text;
             label.characterSpacing = 8f;
             label.color = UITheme.Gold;
-            y += 70f;
+            Pin(tag, 6f, 0.07f); // at the tag's left end, clear of the words
+            y += 84f;
+        }
+
+        /// <summary>A sheet of paper pinned to the cork behind a block of text (UI3/note_paper, 9-sliced).</summary>
+        private static void Note(RectTransform content, float top, float height, float tilt)
+        {
+            var sheet = NewRect("Note", content, new Vector2(0f, 1f), Vector2.one, new Vector2(110f, -(top + height)), new Vector2(-110f, -top));
+            Image paper = sheet.gameObject.AddComponent<Image>();
+            Sprite art = ArtKit.Get("UI3/note_paper");
+            if (art != null) { paper.sprite = art; paper.type = Image.Type.Sliced; }
+            else Rounded(paper, UITheme.Cream, 6);
+            paper.raycastTarget = false;
+            var shadow = sheet.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.4f);
+            shadow.effectDistance = new Vector2(5f, -7f);
+            sheet.localEulerAngles = new Vector3(0f, 0f, tilt);
+            Pin(sheet, 4f);
+        }
+
+        /// <summary>A red push-pin at the top middle of something pinned to the board.</summary>
+        private static void Pin(RectTransform target, float down, float across = 0.5f)
+        {
+            Sprite art = ArtKit.Get("UI3/pin");
+            if (art == null) return;
+            var pin = NewRect("Pin", target, new Vector2(across, 1f), new Vector2(across, 1f), new Vector2(-24f, -down - 40f), new Vector2(24f, -down + 8f));
+            Image image = pin.gameObject.AddComponent<Image>();
+            image.sprite = art;
+            image.raycastTarget = false;
+        }
+
+        /// <summary>A brass scrollbar in a sunk wooden slot down the board's right side (UI3/scroll_track, scroll_handle).</summary>
+        private void BuildScrollbar(RectTransform panel)
+        {
+            var barRect = NewRect("Scrollbar", panel, new Vector2(1f, 0f), Vector2.one, new Vector2(-94f, 118f), new Vector2(-58f, -192f));
+            Image track = barRect.gameObject.AddComponent<Image>();
+            Sprite trackArt = ArtKit.Get("UI3/scroll_track");
+            if (trackArt != null) { track.sprite = trackArt; track.type = Image.Type.Sliced; }
+            else Rounded(track, new Color32(0x3C, 0x24, 0x16, 255), 12);
+            var area = NewRect("SlidingArea", barRect, Vector2.zero, Vector2.one, new Vector2(0f, 4f), new Vector2(0f, -4f));
+            var handle = NewRect("Handle", area, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            Image knob = handle.gameObject.AddComponent<Image>();
+            Sprite knobArt = ArtKit.Get("UI3/scroll_handle");
+            if (knobArt != null) { knob.sprite = knobArt; knob.type = Image.Type.Sliced; }
+            else Rounded(knob, UITheme.Gold, 12);
+            var bar = barRect.gameObject.AddComponent<Scrollbar>();
+            bar.handleRect = handle;
+            bar.targetGraphic = knob;
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            ColorBlock tint = bar.colors;
+            tint.highlightedColor = new Color(1f, 0.93f, 0.78f);
+            tint.pressedColor = new Color(0.85f, 0.75f, 0.6f);
+            bar.colors = tint;
+            scroll.verticalScrollbar = bar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
         }
 
         /// <summary>A polaroid: their card photo (or a paper card with initials), role in brick, name in charcoal.</summary>
@@ -186,6 +264,7 @@ namespace TDTS.UI
             var shadow = card.gameObject.AddComponent<Shadow>();
             shadow.effectColor = new Color(0f, 0f, 0f, 0.5f);
             shadow.effectDistance = new Vector2(5f, -7f);
+            Pin(card, 2f);
 
             float inset = (CardW - PhotoSize) / 2f;
             var window = NewRect("Photo", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
@@ -262,6 +341,8 @@ namespace TDTS.UI
             if (scroll == null || userScrolled || GameSettings.ReduceMotion) return;
             // A slow roll (about 40 px a second), starting once the cards have landed
             if (Time.unscaledTime - openedAt < 2.5f) return;
+            // Moved by hand (the scrollbar, a drag, the wheel)? Then the roll stops and leaves it there
+            if (Mathf.Abs(scroll.verticalNormalizedPosition - autoValue) > 0.003f) { userScrolled = true; return; }
             float range = Mathf.Max(1f, scroll.content.rect.height - scroll.viewport.rect.height);
             autoValue = Mathf.Max(0f, autoValue - 40f * Time.unscaledDeltaTime / range);
             scroll.verticalNormalizedPosition = autoValue;

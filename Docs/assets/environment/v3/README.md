@@ -256,3 +256,18 @@ winner stands in front of their frame hung on the wall, so everyone sees the fra
 
 **Credits.** Illustrations: Andrea Marie Barros, Rex Jean Villa, Rico Lyndon Cuevas. Tools we used: CapCut, Unity, Krita,
 Procreate, ibisPaint, Claude, GitHub.
+
+## Credits board, the open TINDAHAN, face fixes (Dec 1, night)
+
+- **Credits** sit on their own art (`UI3/credits_board`, 1680 x 1000, so nothing is a stretched button): a wooden frame
+  with brass corners round a cork board, the title on a hanging plank. Polaroids and section tags are pinned on
+  (`UI3/pin`), the text is on pinned paper (`UI3/note_paper`, 9-sliced), and a brass scrollbar runs down the right
+  (`UI3/scroll_track`, `UI3/scroll_handle`). Dragging, the wheel or the scrollbar stops the slow roll.
+  Klarence has an anonymous profile picture in the cards' sepia (`Credits/anonymous`) until there is a photo.
+- **TINDAHAN** is open (`UI3/shop_open`): goods in six compartments (a cap, a jacket, glasses, a beanie, the polka-dot
+  top, cans) and a DRESS UP button in the open counter window opens the customization screen. The CANS tag hangs
+  off the stall's left side.
+- **Faces:** C4's two sideburns and C1's sideburn by the ear take the hair colour; C1's eyes both look the way her face
+  is turned; C6's right ear is filled and her eyes look forward; mouths erase only the drawn mouth's ink (noses and
+  chin lines stay); the open "O", the laugh and the shout are angled like BFDI mouths (`src/fixes.py`, `src/mouth.py`).
+- **Phones:** the Rondo wheel, the credits and Settings shrink to fit short (wide-phone) screens.
