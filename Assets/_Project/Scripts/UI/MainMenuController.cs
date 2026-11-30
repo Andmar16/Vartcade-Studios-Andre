@@ -96,6 +96,9 @@ namespace TDTS.UI
 
         public void OnSettingsPressed() => MenuScreens.Settings(canvas);
 
+        /// <summary>The team and what the game was made with (CreditsScreen).</summary>
+        public void OnCreditsPressed() => CreditsScreen.Open(canvas);
+
         public void OnProfilePressed() => MenuScreens.Profile(canvas, RefreshProfile); // a reset shows straight away
 
         private void RefreshProfile()
@@ -207,14 +210,20 @@ namespace TDTS.UI
                 Chunky(cell, text, UITheme.Charcoal, UITheme.Cream, 28, action, sprite: Skin("btn_small"));
             }
 
-            // Quit only on PC builds
-            if (!Application.isMobilePlatform)
+            // Last row: CREDITS, and QUIT beside it on PC builds; the pair stays centred under the row above
+            RectTransform lastRow = Slot(art ? 86f : 58f);
+            bool pc = !Application.isMobilePlatform;
+            float creditsW = art ? 236f : 200f, quitW = art ? 212f : 180f, between = 18f;
+            float pairW = creditsW + (pc ? between + quitW : 0f);
+            float startX = left + (width - pairW) / 2f;
+            RectTransform creditsSlot = NewRect("CreditsSlot", canvas, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(startX, lastRow.offsetMin.y), new Vector2(startX + creditsW, lastRow.offsetMax.y));
+            Chunky(creditsSlot, "CREDITS", UITheme.Charcoal, UITheme.Cream, 26, OnCreditsPressed, sprite: Skin("btn_small"));
+            if (pc)
             {
-                RectTransform quitSlot = Slot(art ? 86f : 58f);
-                // Design feedback (Nov 26): centred under the row above
-                float quitW = art ? 212f : 180f;
-                quitSlot.offsetMin = new Vector2(left + (width - quitW) / 2f, quitSlot.offsetMin.y);
-                quitSlot.offsetMax = new Vector2(left + (width + quitW) / 2f, quitSlot.offsetMax.y);
+                RectTransform quitSlot = lastRow;
+                quitSlot.offsetMin = new Vector2(startX + creditsW + between, quitSlot.offsetMin.y);
+                quitSlot.offsetMax = new Vector2(startX + pairW, quitSlot.offsetMax.y);
                 Button quit = Chunky(quitSlot, "QUIT", new Color(0f, 0f, 0f, 0.25f), UITheme.Cream, 26, OnQuitPressed, shadowed: false, sprite: Skin("btn_quit"));
                 if (!art)
                 {
