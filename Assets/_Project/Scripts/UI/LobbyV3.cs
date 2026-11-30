@@ -65,6 +65,7 @@ namespace TDTS.UI
 
         public void Init(string menuScene)
         {
+            TDTS.Audio.Music.Play(TDTS.Audio.MusicTrack.Menu); // keeps playing if it already is
             mainMenuScene = menuScene;
             sessions = SessionManager.GetOrCreate();
             sessions.OnSessionChanged += Refresh;

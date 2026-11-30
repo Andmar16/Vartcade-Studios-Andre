@@ -23,6 +23,13 @@ namespace TDTS.Managers
             }
         }
 
+        /// <summary>Background music level (Settings > Music), applied under the master Volume.</summary>
+        public static float MusicVolume
+        {
+            get => PlayerPrefs.GetFloat("settings.music", 0.7f);
+            set => PlayerPrefs.SetFloat("settings.music", Mathf.Clamp01(value));
+        }
+
         /// <summary>Stops background motion, ash and the flickering bulb (wireframes: Reduce motion).</summary>
         public static bool ReduceMotion
         {

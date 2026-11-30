@@ -65,6 +65,7 @@ namespace TDTS.UI
 
         private void Start()
         {
+            TDTS.Audio.Music.Play(TDTS.Audio.MusicTrack.Menu);
             if (LobbyV3.Available)
             {
                 gameObject.AddComponent<LobbyV3>().Init(mainMenuSceneName);

@@ -39,6 +39,7 @@ namespace TDTS.UI
 
         private void Start()
         {
+            TDTS.Audio.Music.Play(TDTS.Audio.MusicTrack.Menu);
             HideSceneCanvas();
             EnsureCameraAndEventSystem();
             canvas = PlainCanvas(transform);
