@@ -164,6 +164,7 @@ namespace TDTS.UI
         {
             RectTransform overlay = Overlay("Settings", canvas);
             var panel = NewPanel("Panel", overlay, new Vector2(-420f, -508f), new Vector2(420f, 508f));
+            FitToHeight(panel, overlay, 1016f); // all of it shows on wide phones
 
             var title = SundownFonts.Poster(NewText("Title", panel, 56, FontStyles.Normal, TextAlignmentOptions.Left,
                 new Vector2(0f, 1f), Vector2.one, new Vector2(56f, -120f), new Vector2(-56f, -36f)));

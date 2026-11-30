@@ -80,6 +80,7 @@ namespace TDTS.UI
         private void Build()
         {
             var panel = NewPanel("Panel", overlay, new Vector2(-840f, -500f), new Vector2(840f, 500f));
+            FitToHeight(panel, overlay, 1000f); // all of it shows on wide phones
 
             var title = SundownFonts.Poster(NewText("Title", panel, 64, FontStyles.Normal, TextAlignmentOptions.Center,
                 new Vector2(0f, 1f), Vector2.one, new Vector2(60f, -118f), new Vector2(-60f, -30f)));

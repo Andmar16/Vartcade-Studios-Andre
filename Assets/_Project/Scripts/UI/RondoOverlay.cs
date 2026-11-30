@@ -84,6 +84,9 @@ namespace TDTS.UI
             scaler.matchWidthOrHeight = 0.5f;
             host.AddComponent<GraphicRaycaster>();
             var root = (RectTransform)host.transform;
+            yield return null; // the canvas scaler sizes the layer this frame
+            // Wide phones are shorter in reference pixels (2340 x 1080 is about 978 tall): the wheel shrinks to leave room for the banner
+            float fit = Mathf.Clamp(((root.rect.height > 1f ? root.rect.height : 1080f) - 250f) / (Size * 1.25f + 80f), 0.6f, 1f);
 
             // The room dims, darker at the edges
             var dim = NewRect("Dim", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject.AddComponent<Image>();
@@ -146,7 +149,7 @@ namespace TDTS.UI
             {
                 float k = still ? 1f : Back(t);
                 group.anchoredPosition = Vector2.LerpUnclamped(from, centre, still ? 1f : EaseOut(t));
-                group.localScale = Vector3.one * Mathf.LerpUnclamped(fromScale, 1f, k);
+                group.localScale = Vector3.one * Mathf.LerpUnclamped(fromScale, fit, k);
                 group.localEulerAngles = new Vector3(0f, 0f, (1f - t) * -12f);
                 dim.color = new Color(dim.color.r, dim.color.g, dim.color.b, 0.62f * t);
                 vignette.color = new Color(1f, 1f, 1f, t);
@@ -154,7 +157,7 @@ namespace TDTS.UI
                 yield return null;
             }
             group.anchoredPosition = centre;
-            group.localScale = Vector3.one;
+            group.localScale = Vector3.one * fit;
             group.localEulerAngles = Vector3.zero;
 
             // The spin: fast, then a long creep through the last wedge and a half, a teeter on the last peg, and over
@@ -196,7 +199,7 @@ namespace TDTS.UI
                 }
                 // Lean in as it creeps: the wheel grows a touch and the room gets darker
                 float creep = t < FastSeconds ? 0f : Mathf.Clamp01((t - FastSeconds) / CreepSeconds);
-                group.localScale = Vector3.one * (1f + 0.07f * Smooth(creep));
+                group.localScale = Vector3.one * fit * (1f + 0.07f * Smooth(creep));
                 dim.color = new Color(dim.color.r, dim.color.g, dim.color.b, 0.62f + 0.18f * creep);
                 yield return null;
             }
@@ -227,7 +230,7 @@ namespace TDTS.UI
                 {
                     float shake = t < 0.4f ? (1f - t / 0.4f) * 14f : 0f;
                     group.anchoredPosition = home + Random.insideUnitCircle * shake;
-                    group.localScale = Vector3.one * (1.07f + (t < 0.25f ? Mathf.Sin(t / 0.25f * Mathf.PI) * 0.05f : 0f));
+                    group.localScale = Vector3.one * fit * (1.07f + (t < 0.25f ? Mathf.Sin(t / 0.25f * Mathf.PI) * 0.05f : 0f));
                     banner.localScale = Vector3.one * (t < 0.3f ? Mathf.Lerp(1.25f, 1f, Back(t / 0.3f)) : 1f);
                     if (rimA != null)
                     {

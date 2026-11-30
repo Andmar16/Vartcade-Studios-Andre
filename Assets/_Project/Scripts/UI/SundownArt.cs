@@ -75,6 +75,18 @@ namespace TDTS.UI
         }
 
         /// <summary>A dark rounded card with a faint edge and a drop shadow, centred on its parent.</summary>
+        /// <summary>
+        /// Shrinks a centred pop-up panel so all of it shows on short screens (wide phones are about 978 reference
+        /// pixels tall with the 1920 x 1080, half-and-half canvas scaler). Leaves 24 px above and below.
+        /// </summary>
+        public static void FitToHeight(RectTransform panel, RectTransform overlay, float panelHeight)
+        {
+            float room = overlay != null ? overlay.rect.height : 0f;
+            if (room <= 1f || panelHeight <= 0f) return;
+            float scale = Mathf.Min(1f, (room - 48f) / panelHeight);
+            panel.localScale = new Vector3(scale, scale, 1f);
+        }
+
         public static RectTransform NewPanel(string name, Transform parent, Vector2 offsetMin, Vector2 offsetMax)
         {
             var panel = NewRect(name, parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), offsetMin, offsetMax);

@@ -1,34 +1,39 @@
-"""Mouths that act (Andre, Dec 1: "add some frowning or open mouths"). For each head (face_out/{cN}_head.png, the
-brow-less heads) one overlay per mouth state, at the head sprite's size so it lays straight over it:
+"""Mouths that act (Andre, Dec 1). For each head (face_out/{cN}_head.png, the brow-less heads) one overlay per state,
+at the head sprite's size so it lays straight over it:
   smile    a soft upturned curve with a flick at the near corner        (Deal!, Good game!, Peaceful Day)
-  grin     open D-shaped laugh: teeth along the top, tongue at the bottom (Nice move!, happy face)
-  o        a small open "O"                                              (Uh-oh!, shocked, the Rondo lands)
-  frown    a downturned curve with a tense corner                         (No deal., angry face)
-  shout    a wide open yell, corners pulled down, teeth showing           (Hurry up!)
+  grin     an open laugh, angled like BFDI's: teeth along the top        (Nice move!, happy face)
+  o        an angled open "O", a lopsided D rather than an oval          (Uh-oh!, shocked, the Rondo lands)
+  frown    a downturned curve with a tense corner                         (No deal., annoyed)
+  shout    a wide open yell, tilted the other way, teeth and tongue       (Hurry up!)
   wavy     a nervous wobbly line                                          (scared, while the Rondo spins)
-Each overlay is a skin patch over the drawn mouth (the same normalised skin-field blend as the eye patches) with the
-new mouth in the cast's tapered ink. The neutral mouth is the head itself (no overlay).
-Mouth centres and widths were read off a gridded close-up of each head (head pixels, y from the top).
-Writes face_out/Face/{cN}_mouth_{state}.png and mouths.json (centre, width; normalised, y from the bottom)."""
-import json, math, sys
+Each overlay first erases the drawn mouth: only its ink, inside small boxes read off a gridded close-up of each head,
+so the nose tip and the chin lines stay (Dec 1 feedback). The erased strokes are filled with the skin round them.
+Then the new mouth is drawn in the cast's tapered ink. The neutral mouth is the head itself (no overlay).
+Writes face_out/Face/{cN}_mouth_{state}.png."""
+import math, sys
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
-sys.path.insert(0, "/home/claude/rig")
-import skin as SK
 
 STAGE = "/home/claude/rig/face_out/"
-MOUTH = {  # cx, cy, width (head pixels)
-    "c1": (108, 231, 80), "c2": (126, 249, 60), "c3": (94, 243, 82),
-    "c4": (114, 222, 52), "c5": (81, 210, 70), "c6": (120, 241, 48),
+MOUTH = {  # where the new mouth goes: cx, cy, width (head pixels, y from the top)
+    "c1": (106, 232, 80), "c2": (122, 250, 60), "c3": (92, 244, 82),
+    "c4": (113, 226, 50), "c5": (79, 215, 70), "c6": (120, 245, 48),
 }
-EXTRA_RY = {"c6": 7}       # C6 has a drawn lower lip under her mouth line
+ERASE = {  # boxes holding the drawn mouth's ink (and its corner tick); nose and chin lines are outside them
+    "c1": [(66, 226, 142, 239), (138, 221, 150, 234)],
+    "c2": [(94, 243, 147, 259), (140, 233, 158, 248)],
+    "c3": [(50, 235, 134, 254), (128, 230, 140, 245)],
+    "c4": [(88, 221, 136, 235), (131, 216, 142, 227)],
+    "c5": [(42, 212, 114, 220), (104, 202, 117, 212)],
+    "c6": [(96, 238, 143, 252), (140, 231, 149, 239)],   # her smile; the lower-lip crease and the chin mark stay
+}
 STATES = ("smile", "grin", "o", "frown", "shout", "wavy")
-UP = 4                      # draw at 4x, then shrink, for clean lines
+UP = 4
 INK = (30, 18, 14, 255)
-INSIDE = (74, 24, 20, 255)
-TONGUE = (176, 84, 74, 255)
-TEETH = (240, 232, 218, 255)
+INSIDE = (58, 20, 18, 255)
+TONGUE = (184, 82, 76, 255)
+TEETH = (242, 236, 224, 255)
 
 
 def stroke(d, pts, w0, w1=None):
@@ -43,7 +48,6 @@ def stroke(d, pts, w0, w1=None):
 
 
 def curve(p0, p1, p2, n=28):
-    """Quadratic curve through p0 (start), p1 (control), p2 (end)."""
     out = []
     for i in range(n):
         t = i / (n - 1)
@@ -52,84 +56,81 @@ def curve(p0, p1, p2, n=28):
     return out
 
 
-def patch_layer(head, code, cx, cy, w):
-    """The skin patch over the drawn mouth, at head size (RGBA float)."""
+def erase_layer(head, code):
+    """Skin painted over the drawn mouth's ink only (inside the ERASE boxes), feathered by a pixel."""
     a = np.array(head.convert("RGBA")).astype(float)
     H, W = a.shape[:2]
-    m = SK.masks(a.astype(np.uint8), code)
     rgb = a[..., :3]
     al = a[..., 3] > 200
-    yy, xx = np.mgrid[:H, :W]
-    rx, ry = w * 0.66 + 5, max(9.0, w * 0.2) + 5 + EXTRA_RY.get(code, 0)
-    dy = EXTRA_RY.get(code, 0) * 0.6                          # a taller patch reaches down over a drawn lower lip
-    patch = (((xx - cx - w * 0.04) / rx) ** 2 + ((yy - cy - dy) / ry) ** 2 < 1) & al & ~m["hair"]
-    edge = ndimage.distance_transform_edt(al) < 3          # never paint over the face's outline
-    patch &= ~edge
-    src = al & ~patch & (rgb.max(2) > 90) & (rgb.min(2) < 200) & ~m["hair"]   # no ink, no white highlight ticks
-    wgt = ndimage.gaussian_filter(src.astype(float), 7) + 1e-6
-    field = np.stack([ndimage.gaussian_filter(rgb[..., c] * src, 7) / wgt for c in range(3)], -1)
-    rng = np.random.default_rng(hash(code) % 997)
-    grain = ndimage.gaussian_filter(rng.standard_normal((H, W)), 0.8) * 5
+    inbox = np.zeros((H, W), bool)
+    for (x0, y0, x1, y1) in ERASE[code]:
+        inbox[y0:y1, x0:x1] = True
+    dark = (rgb.max(2) < 150) & al & inbox                   # the stroke and its anti-aliased edge
+    hole = ndimage.binary_dilation(dark, iterations=2) & ndimage.binary_dilation(inbox, iterations=2) & al
+    src = al & ~hole & (rgb.max(2) > 110) & (rgb.min(2) < 200)
+    wgt = ndimage.gaussian_filter(src.astype(float), 3) + 1e-6
+    field = np.stack([ndimage.gaussian_filter(rgb[..., c] * src, 3) / wgt for c in range(3)], -1)
+    rng = np.random.default_rng(sum(map(ord, code)))
+    grain = ndimage.gaussian_filter(rng.standard_normal((H, W)), 0.7) * 4
     out = np.zeros((H, W, 4))
     out[..., :3] = np.clip(field + grain[..., None], 0, 255)
-    soft = ndimage.gaussian_filter(patch.astype(float), 1.4)
-    core = ndimage.binary_erosion(patch, iterations=2)
-    out[..., 3] = np.where(core, 255, soft * 255) * (al & ~edge)
+    soft = ndimage.gaussian_filter(hole.astype(float), 0.7)
+    out[..., 3] = np.where(ndimage.binary_erosion(hole), 255, np.clip(soft * 1.6, 0, 1) * 255) * al
     return out
 
 
-def draw_mouth(state, cx, cy, w):
-    """The new mouth, drawn at UP x on a transparent layer. 3/4 turn: the near (right) half is a little longer."""
-    s = UP
-    cx, cy, w = cx * s, cy * s, w * s
-    lw = max(2.4, w / s * 0.05) * s
-    L, R = cx - w * 0.44, cx + w * 0.52
-    layer = Image.new("RGBA", (1, 1))
-    return L, R, cx, cy, w, lw
+def open_mouth(big, L, R, Y, w, tilt, depth, shift, lw, teeth=0.0, tongue=True, bow=0.04):
+    """A BFDI-style open mouth: a straight-ish top edge tilted by `tilt`, a deep lopsided bottom (deepest at `shift`),
+    dark inside, a tongue at the bottom, teeth along the top if asked, and a thick ink edge."""
+    X = (L + R) / 2
+    tl, tr = (L, Y + tilt * w / 2), (R, Y - tilt * w / 2)
+    top = curve(tl, (X, (tl[1] + tr[1]) / 2 - bow * w), tr, 20)
+    bottom = curve(tr, (X + shift * w, Y + depth * w * 2), tl, 32)
+    shape = top + bottom
+    mask = Image.new("L", big.size, 0)
+    ImageDraw.Draw(mask).polygon(shape, fill=255)
+    inside = Image.new("RGBA", big.size, (0, 0, 0, 0))
+    di = ImageDraw.Draw(inside)
+    di.polygon(shape, fill=INSIDE)
+    if tongue:
+        tx = X + shift * w * 0.8
+        ty = Y + depth * w * 0.95
+        di.ellipse((tx - w * 0.3, ty - w * 0.06, tx + w * 0.3, ty + w * 0.5), fill=TONGUE)
+    if teeth > 0:
+        band = [(x, y + teeth * w) for x, y in reversed(top)]
+        di.polygon(top + band, fill=TEETH)
+    clipped = Image.new("RGBA", big.size, (0, 0, 0, 0))
+    clipped.paste(inside, (0, 0), mask)
+    big.alpha_composite(clipped)
+    d = ImageDraw.Draw(big)
+    stroke(d, bottom, lw * 1.8, lw * 1.0)
+    stroke(d, top, lw * 1.3, lw * 1.0)
 
 
 def mouth_overlay(head, code, state):
     cx, cy, w = MOUTH[code]
     W, H = head.size
-    base = patch_layer(head, code, cx, cy, w)
+    base = erase_layer(head, code)
     big = Image.new("RGBA", (W * UP, H * UP), (0, 0, 0, 0))
     d = ImageDraw.Draw(big)
-    L, R, X, Y, ww, lw = draw_mouth(state, cx, cy, w)
+    s = UP
+    X, Y, ww = cx * s, cy * s, w * s
+    lw = max(2.4, w * 0.05) * s
+    L, R = X - ww * 0.44, X + ww * 0.52
     if state == "smile":
         stroke(d, curve((L, Y - ww * 0.05), (X, Y + ww * 0.22), (R, Y - ww * 0.1)), lw * 1.5, lw * 0.6)
         stroke(d, curve((R - ww * 0.02, Y - ww * 0.1), (R + ww * 0.08, Y - ww * 0.14), (R + ww * 0.06, Y - ww * 0.22), 8), lw * 0.7, lw * 0.4)
     elif state == "grin":
-        top = curve((L, Y - ww * 0.06), (X, Y - ww * 0.02), (R, Y - ww * 0.09))
-        bot = curve((R, Y - ww * 0.09), (X + ww * 0.03, Y + ww * 0.5), (L, Y - ww * 0.06))
-        shape = top + bot
-        d.polygon(shape, fill=INSIDE)
-        tongue = curve((L + ww * 0.25, Y + ww * 0.2), (X + ww * 0.03, Y + ww * 0.42), (R - ww * 0.22, Y + ww * 0.18))
-        d.polygon(tongue + [(X + ww * 0.05, Y + ww * 0.14)], fill=TONGUE)
-        teeth = top + curve((R - ww * 0.04, Y - ww * 0.02), (X, Y + ww * 0.08), (L + ww * 0.04, Y + ww * 0.01))
-        d.polygon(teeth, fill=TEETH)
-        stroke(d, bot, lw * 1.7, lw * 0.8)
-        stroke(d, top, lw * 1.0, lw * 0.8)
+        open_mouth(big, L, R, Y - ww * 0.04, ww, tilt=0.14, depth=0.3, shift=0.12, lw=lw, teeth=0.08)
     elif state == "o":
-        rx, ry = ww * 0.19, ww * 0.25
-        ox = X + ww * 0.05
-        oval = [(ox + rx * math.cos(a), Y + ww * 0.04 + ry * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 40)]
-        d.polygon(oval, fill=INSIDE)
-        d.ellipse((ox - rx * 0.55, Y + ww * 0.04 + ry * 0.2, ox + rx * 0.55, Y + ww * 0.04 + ry * 0.95), fill=TONGUE)
-        stroke(d, oval, lw * 1.4, lw * 1.0)
+        ow = ww * 0.62
+        open_mouth(big, X - ow * 0.44, X + ow * 0.56, Y - ww * 0.06, ow, tilt=0.24, depth=0.58, shift=-0.1, lw=lw * 0.95, bow=0.1)
     elif state == "frown":
         stroke(d, curve((L + ww * 0.04, Y + ww * 0.1), (X, Y - ww * 0.16), (R, Y + ww * 0.12)), lw * 1.6, lw * 0.6)
         stroke(d, curve((R - ww * 0.01, Y + ww * 0.12), (R + ww * 0.06, Y + ww * 0.15), (R + ww * 0.07, Y + ww * 0.22), 8), lw * 0.7, lw * 0.4)
     elif state == "shout":
-        # a yell: the top arched up, the corners pulled down, a squarer opening than the laugh
-        top = curve((L - ww * 0.02, Y + ww * 0.16), (X, Y - ww * 0.34), (R + ww * 0.02, Y + ww * 0.14))
-        bot = curve((R + ww * 0.02, Y + ww * 0.14), (X + ww * 0.04, Y + ww * 0.5), (L - ww * 0.02, Y + ww * 0.16))
-        d.polygon(top + bot, fill=INSIDE)
-        tongue = curve((L + ww * 0.18, Y + ww * 0.28), (X + ww * 0.04, Y + ww * 0.42), (R - ww * 0.16, Y + ww * 0.27))
-        d.polygon(tongue + [(X + ww * 0.05, Y + ww * 0.2)], fill=TONGUE)
-        teeth = top + curve((R - ww * 0.08, Y + ww * 0.1), (X, Y - ww * 0.12), (L + ww * 0.08, Y + ww * 0.11))
-        d.polygon(teeth, fill=TEETH)
-        stroke(d, bot, lw * 1.6, lw * 0.9)
-        stroke(d, top, lw * 1.6, lw * 0.9)
+        # a yell: the top edge arched up, the corners pulled down, tilted the other way from the laugh
+        open_mouth(big, L - ww * 0.04, R + ww * 0.04, Y + ww * 0.1, ww * 1.08, tilt=-0.12, depth=0.36, shift=-0.06, lw=lw, teeth=0.07, bow=0.2)
     elif state == "wavy":
         pts = [(L + ww * 0.08 + (R - L - ww * 0.12) * t, Y + math.sin(t * math.pi * 3.2) * ww * 0.05) for t in np.linspace(0, 1, 30)]
         stroke(d, pts, lw * 1.2, lw * 0.6)
@@ -140,12 +141,9 @@ def mouth_overlay(head, code, state):
 
 
 def run(preview=False):
-    meta, rows = {}, []
+    rows = []
     for code in MOUTH:
         head = Image.open(f"{STAGE}{code}_head.png").convert("RGBA")
-        W, H = head.size
-        cx, cy, w = MOUTH[code]
-        meta[code] = [cx / W, 1 - cy / H, w / W]
         tiles = []
         for st in STATES:
             ov = mouth_overlay(head, code, st)
@@ -154,7 +152,6 @@ def run(preview=False):
             else:
                 ov.save(f"{STAGE}Face/{code}_mouth_{st}.png", optimize=True)
         rows.append([head] + tiles)
-    json.dump(meta, open("/home/claude/rig/mouths.json", "w"), indent=1)
     if preview:
         tw = max(t.width for r in rows for t in r); th = max(t.height for r in rows for t in r)
         sh = Image.new("RGB", (tw * 7, th * len(rows)), (196, 186, 170))
