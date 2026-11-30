@@ -130,6 +130,80 @@ def creak(sec=0.7):
     return filt(pulses, "band", [500, 1600]) * np.sin(np.pi * t / sec) ** 0.5 * 4
 S["lamp_creak"] = norm(tail(creak()), -24)
 
+
+# ---------------- The live menu street (v1.2, Nov 30): the jeepney stops by, the rooster, the cat, the lamp
+def diesel(sec, f_curve, load):
+    """A tired diesel: a stack of harmonics on a wobbling firing rate, rattle noise, all following the curves."""
+    t = t_(sec); f = f_curve(t) * (1 + 0.015 * np.sin(2 * np.pi * 7 * t))
+    ph = np.cumsum(f) / SR
+    eng = sum(np.sin(2 * np.pi * ph * k + k) / k ** 0.9 for k in range(1, 12))
+    knock = filt((np.diff(np.floor(ph * 2), prepend=0) > 0).astype(float), "band", [600, 2400]) * 3
+    rumble = filt(noise(sec), "low", 260)
+    return (eng * 0.6 + knock * 0.35 + rumble * 0.6) * load(t)
+def honk(sec=0.2):
+    h = t_(sec); tone = np.sign(np.sin(2 * np.pi * 415 * h)) + np.sign(np.sin(2 * np.pi * 523 * h))
+    return filt(tone, "band", [300, 2800]) * env_ar(sec, 0.01, 0.05)
+def squeal(sec=0.6):
+    t = t_(sec); f = 2600 - 500 * t / sec
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * t / sec) * 0.25 + filt(noise(sec), "band", [2000, 5000]) * 0.15 * np.sin(np.pi * t / sec)
+arrive = diesel(4.2, lambda t: 62 - 22 * np.clip(t / 3.6, 0, 1), lambda t: np.clip(t / 1.2, 0, 1) ** 1.5 * (1 - 0.35 * np.clip((t - 3.2) / 0.8, 0, 1)))
+at(arrive, squeal(0.7), 3.2)                                                                  # brakes
+S["jeep_arrive"] = norm(filt(arrive, "low", 2200), -15)
+S["jeep_idle"] = norm(filt(diesel(5.0, lambda t: 38 + 0 * t, lambda t: np.minimum(1, t / 0.2) * np.clip((5.0 - t) / 0.3, 0, 1) * 0.8), "low", 1600), -19)
+S["jeep_horn"] = norm(at(at(np.zeros(int(0.7 * SR)), honk(0.16), 0), honk(0.3), 0.24), -14)
+leave = diesel(4.0, lambda t: 40 + 40 * np.clip(t / 2.5, 0, 1) ** 0.7, lambda t: np.minimum(1, t / 0.1) * (1 - np.clip((t - 1.5) / 2.5, 0, 1)) ** 1.2)
+S["jeep_leave"] = norm(filt(leave, "low", 2400), -14)
+
+def voice(f_pts, sec, formants, breath=0.15):
+    """A glide through (time, pitch) points, shaped by formant bands: animal calls."""
+    t = t_(sec); f = np.interp(t, [p[0] for p in f_pts], [p[1] for p in f_pts])
+    f = f * (1 + 0.012 * np.sin(2 * np.pi * 6 * t))
+    saw = 2 * ((np.cumsum(f) / SR) % 1) - 1
+    v = sum(a * filt(saw, "band", [lo, hi]) for (lo, hi), a in formants) + breath * filt(noise(sec), "band", [1500, 4000])
+    return v
+def rooster_crow():
+    out = np.zeros(int(2.4 * SR))
+    syl = [(0.0, 0.16, [(0, 620), (0.16, 700)]), (0.2, 0.18, [(0, 760), (0.18, 820)]), (0.42, 0.22, [(0, 850), (0.22, 900)]),
+           (0.7, 0.95, [(0, 900), (0.25, 980), (0.7, 820), (0.95, 560)])]
+    for st, ln, pts in syl:
+        v = voice(pts, ln, [((800, 1300), 1.0), ((1800, 2600), 0.6), ((3000, 3800), 0.25)], 0.2)
+        at(out, v * np.sin(np.pi * t_(ln) / ln) ** 0.4, st)
+    return filt(echo(out, 0.13, 0.22), "low", 4000)
+S["rooster_crow"] = norm(rooster_crow(), -19)
+def meow():
+    ln = 0.75
+    v = voice([(0, 520), (0.25, 760), (0.55, 700), (0.75, 480)], ln, [((600, 1100), 1.0), ((1300, 2200), 0.8), ((2800, 3600), 0.3)], 0.1)
+    vow = np.interp(t_(ln), [0, 0.2, 0.5, ln], [0.3, 1, 0.9, 0.2])
+    return v * vow * np.sin(np.pi * t_(ln) / ln) ** 0.5
+S["cat_meow"] = norm(filt(echo(meow(), 0.09, 0.2), "low", 4200), -21)
+def buzz(sec=0.6):
+    t = t_(sec); hum = np.sign(np.sin(2 * np.pi * 120 * t)) * 0.4 + np.sin(2 * np.pi * 240 * t) * 0.3
+    flick = (R.random(len(t)) < 0.002).astype(float)
+    return filt(hum, "band", [100, 2500]) * (0.4 + 0.6 * np.abs(np.sin(2 * np.pi * 9 * t))) * np.sin(np.pi * t / sec) + filt(flick, "high", 2000) * 3
+S["lamp_buzz"] = norm(buzz(), -27)
+def rustle(sec=1.6):
+    t = t_(sec); x = filt(noise(sec), "band", [1500, 7000])
+    am = np.clip(filt((R.random(len(t)) < 0.004).astype(float), "low", 30) * 40, 0, 1)
+    return x * (0.25 + am) * np.sin(np.pi * t / sec)
+S["paper_rustle"] = norm(rustle(), -24)
+def dog():
+    out = np.zeros(int(1.6 * SR))
+    for k, st in enumerate((0, 0.32, 0.9)):
+        ln = 0.18
+        v = voice([(0, 380), (0.05, 520), (ln, 300)], ln, [((400, 900), 1.0), ((1100, 1800), 0.7)], 0.35) * np.exp(-t_(ln) / 0.08)
+        at(out, v * (1 - 0.2 * k), st)
+    return filt(echo(out, 0.18, 0.35, 5), "low", 1500)
+S["dog_far"] = norm(dog(), -26)
+def tricycle(sec=5.0):
+    t = t_(sec); f = 78 * (1 + 0.1 * np.sin(2 * np.pi * 0.4 * t))
+    ph = np.cumsum(f) / SR
+    eng = filt(np.sign(np.sin(2 * np.pi * ph)) + 0.5 * np.sign(np.sin(4 * np.pi * ph)), "band", [150, 1500])
+    swell = np.exp(-((t - sec * 0.55) / (sec / 4)) ** 2)
+    mono = eng * swell
+    pan = np.clip(1 - t / sec, 0, 1)
+    return np.stack([mono * (1 - pan), mono * pan], 1)
+x = tricycle(); S["tricycle_far"] = x / np.abs(x).max() * 10 ** (-26 / 20)
+
 # ---------------- Chimes and birds (soundfont)
 def sf_one(prog, notes, sec, bpm=60, vel=70, bank=0):
     s = Song(bpm, sec * bpm / 60); s.prog(0, prog, bank)

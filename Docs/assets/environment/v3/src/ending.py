@@ -275,7 +275,7 @@ out_rows = "".join(f'<div class="who" style="{pop(f"or{q}", b0 + 1.6 + 0.35 * q,
 cans_t = [b0 + 2.4 + 0.12 * q for q in range(12)]  # 2 supply + 10 for the seat
 cans_num = counter("can", cans_t, T, "+")
 P4 = f'''<div class="layer" style="{anim("p4", [(BUNKER, "opacity:0"), (BUNKER + 0.4, "opacity:1"), (END, "opacity:1"), (T, "opacity:0")])}">
-<img class="full" src="{W3}bg_inside.jpg" alt="Inside the bunker"><div class="glow"></div><div class="vig" style="background:radial-gradient(ellipse at 50% 55%,transparent 40%,rgba(10,5,3,.75))"></div><div class="floor"></div>
+<img class="full" src="{W3}bunker_inside.jpg" alt="Inside the concrete bunker"><div class="glow"></div><div class="vig" style="background:radial-gradient(ellipse at 50% 55%,transparent 40%,rgba(10,5,3,.75))"></div><div class="floor"></div>
 <div class="sign" style="background-image:url({L}sign.png);{pop("sg", b0 - 0.2, 0, -60)}"><b>SAFE IN THE BUNKER</b><small>DAY 10 · SUNDOWN · 2 SEATS, BOTH TAKEN</small></div>
 <img class="pup" src="{D}look_c1_jacket.png" alt="Andre" style="left:560px;height:520px;{pop("pu1", b0 + 0.2, 0, 60)}">
 <img class="pup" src="{D}look_c2_field.png" alt="Marco" style="left:1010px;height:520px;{pop("pu2", b0 + 0.5, 0, 60)}">

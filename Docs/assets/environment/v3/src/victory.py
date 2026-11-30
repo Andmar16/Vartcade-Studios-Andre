@@ -88,7 +88,7 @@ buttons_win = B(560, 960, "btn_small", 300, 92, "MAIN MENU", "#f4ecd2", 30) + B(
 buttons_lose = B(560, 960, "btn_small", 300, 92, "MAIN MENU", "#f4ecd2", 30) + B(900, 944, "btn_play", 460, 112, "REMATCH", "#f4ecd2", 42)
 
 def inside(body):
-    return f'''<div class="wrap"><div class="screen"><img class="full" src="{W3}bg_inside.jpg" alt="Inside the bunker">
+    return f'''<div class="wrap"><div class="screen"><img class="full" src="{W3}bunker_inside.jpg" alt="Inside the concrete bunker">
 <div class="glow"></div><div class="vig"></div><div class="floor"></div>{body}
 <img class="full" src="{U}screen_frame.png" alt=""></div></div>'''
 
@@ -103,7 +103,7 @@ one = f'''<div class="sign" style="background-image:url({L}sign.png)"><b>SAFE IN
 {buttons_win}'''
 write("V3_Win1.dc.html", page("v3.6: Results, 1 winner", 1600, 980, inside(one) + caption(
     "RESULTS 1", "ONE WINNER: LONE SURVIVOR",
-    "Inside the bunker, under the lamp: the winner takes a curtain call in their outfit, on a name plate saying why they got in. "
+    "Inside the concrete bunker (R-A, redone), under the lamp: the winner takes a curtain call in their outfit, on a name plate saying why they got in. "
     "The side list names who didn't make it and why; the right card counts the cans you bring home (the shop currency). Music: 'Sundown'.",
     "Everyone sees this screen; whoever\ndidn't make it finds YOU in the list"), css=css))
 
@@ -120,7 +120,7 @@ two = f'''<div class="sign" style="background-image:url({L}sign.png)"><b>SAFE IN
 {buttons_win}'''
 write("V3_Win2.dc.html", page("v3.6: Results, 2 winners", 1600, 980, inside(two) + caption(
     "RESULTS 2", "TWO WINNERS: SURVIVORS",
-    "Same stage, two winners side by side, each with their reason. With 5-6 players (3 seats) a third stands between them. "
+    "Same stage, two winners side by side, each with their reason. The bunker always has 2 seats, at any table size. "
     "Each winner sees 'YOU' on their own plate.",
     "Seat order: Key holder first,\nthen most Supply"), css=css))
 

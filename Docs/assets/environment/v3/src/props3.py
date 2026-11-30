@@ -154,7 +154,7 @@ def rooster(x=0, y=0, s=1):
         b += line([(lx - 2, 272), (lx + 10, 268)], 2.4, 0.2, "#e0a23a")
     return T(x, y, s, b)
 
-def jeepney(x=0, y=0, s=1):
+def jeepney(x=0, y=0, s=1, wheels=True):
     """Side view of a jeepney: long low hood with chrome grille and horses, roof that reaches over the driver,
     open passenger windows, two-tone paint with chrome trim and stripes, fender arches, open rear step."""
     rnd(112)
@@ -190,12 +190,21 @@ def jeepney(x=0, y=0, s=1):
     b += line([(-10, 120), (-36, 96), (-44, 96)], 1.8, 0.3) + blob(-48, 94, 8, 6, "#cfd4d4", 1.4)  # side mirror
     # rear open step + spare tyre
     b += box(420, 190, 30, 12, "#9ca0a0", 1.8, 0.4) + blob(440, 140, 22, 30, "#2a2024", 2.2)
-    # wheels
-    for wx in (-96, 340):
+    # wheels (left off for the menu, where they turn: wheel())
+    for wx in ((-96, 340) if wheels else ()):
         b += blob(wx, 216, 34, 34, "#1e1a1c", 2.6) + blob(wx, 216, 16, 16, "#cfd4d4", 1.8) + blob(wx, 216, 5, 5, "#555", 1.0)
     b += f'<path d="M300 210 Q340 160 380 210Z" fill="#2a2026" opacity=".0"/>'
     b += text(300, 140, "Lucky 7", 18, "#f2c94c", font="Comic Relief", rot=-4)
     b += line([(90, 196), (120, 194)], 2.0, 0.6, C["rust"], 0.7)
+    return T(x, y, s, b)
+
+def wheel(x=0, y=0, s=1):
+    """One jeepney wheel, centred on (0, 0) before the transform: tyre, hubcap with spokes so the turn shows."""
+    b = blob(0, 0, 34, 34, "#1e1a1c", 2.6) + blob(0, 0, 16, 16, "#cfd4d4", 1.8)
+    for k in range(5):
+        a = k * 2 * math.pi / 5
+        b += line([(0, 0), (14 * math.cos(a), 14 * math.sin(a))], 2.0, 0.1, "#6a6e70")
+    b += blob(0, 0, 5, 5, "#555", 1.0) + line([(22, -18), (28, -8)], 2.0, 0.2, "#4a4448")   # a scuff on the tyre
     return T(x, y, s, b)
 
 def pole(x=0, y=0, s=1):

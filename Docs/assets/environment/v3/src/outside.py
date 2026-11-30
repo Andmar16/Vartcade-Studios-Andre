@@ -105,6 +105,19 @@ def houses(age, movers=True):
     if movers: b += laundry()
     return b
 
+LIVE = False  # the menu's moving street: the jeepney, rooster, cat and LED sign become their own layers
+
+def cat(eyes=True):
+    b = '<g transform="translate(0 -12)">' + oshape([(1600, 300), (1606, 280), (1616, 290), (1630, 288), (1640, 280), (1644, 300), (1640, 322), (1604, 322)], "#120c0c", 1.2, 0.4)
+    if eyes: b += '<g class="tw">' + f'<circle cx="1614" cy="298" r="2" fill="#f6d65a"/><circle cx="1628" cy="298" r="2" fill="#f6d65a"/></g>'
+    return b + "</g>"
+
+def cat_tail():
+    return '<g transform="translate(0 -12)">' + ocurve([(1640, 316), (1670, 310), (1676, 290)], 3, 0.4, "#120c0c") + "</g>"
+
+def led(on=True):
+    return box(380, 480, 96, 30, "#120808", 1.8, 0.6) + (ptext("BUKAS", "#ff5a3a", 388, 487, 3) if on else ptext("BUKAS", "#3a1612", 388, 487, 3))
+
 def street_story(age):
     """Small stories on the walls: Silong posters, a countdown in graffiti, a boarded window, a cat on the roof."""
     rnd(55)
@@ -114,11 +127,9 @@ def street_story(age):
     b += text(1800, 730, "10 ARAW", 44, "#d8d0c0", font="Comic Relief", rot=-6, op=0.75)
     b += line([(1700, 610), (1900, 600)], 1.0, 2, "#d8d0c0", 0.0)
     b += f'<g transform="rotate(-8 1500 455)">' + box(1440, 440, 130, 18, C["wood_lt"], 2.0, 0.8) + "</g>" + f'<g transform="rotate(10 1500 470)">' + box(1440, 466, 130, 18, C["wood_lt"], 2.0, 0.8) + "</g>"
-    b += '<g transform="translate(0 -12)">' + oshape([(1600, 300), (1606, 280), (1616, 290), (1630, 288), (1640, 280), (1644, 300), (1640, 322), (1604, 322)], "#120c0c", 1.2, 0.4)  # cat
-    b += ocurve([(1640, 316), (1670, 310), (1676, 290)], 3, 0.4, "#120c0c")
-    b += '<g class="tw">' + f'<circle cx="1614" cy="298" r="2" fill="#f6d65a"/><circle cx="1628" cy="298" r="2" fill="#f6d65a"/></g></g>'
-    # pixel LED "BUKAS" (open) sign on the store (X12)
-    b += box(380, 480, 96, 30, "#120808", 1.8, 0.6) + ptext("BUKAS", "#ff5a3a", 388, 487, 3)
+    if not LIVE: b += cat() + cat_tail()       # the cat on the roof
+    # pixel LED "BUKAS" (open) sign on the store (X12); in the live street it's dark here and blinks on a layer
+    b += led(on=not LIVE)
     return b
 
 def street(age, disaster=None):
@@ -167,7 +178,7 @@ def compose(day=1, sundown=10, night=False, disaster=None, parts=False):
     out = over(out, M)
     st = texture(render(street(age, disaster)), age=age, grime=0.4, stain=0.0, seed=61)
     out = over(out, st)
-    fg = PR.jeepney(860, 560, 1.15) + PR.monobloc(300, 610, 0.5) + PR.rooster(470, 650, 0.4) + PR.banig(10, 700, 0.5)
+    fg = ("" if LIVE else PR.jeepney(860, 560, 1.15) + PR.rooster(470, 650, 0.4)) + PR.monobloc(300, 610, 0.5) + PR.banig(10, 700, 0.5)
     fg += oshape([(1300, 770), (1290, 730), (1320, 700), (1360, 706), (1376, 740), (1370, 772)], "#1e1a1c", 2.2, 1.0) + oshape([(1350, 772), (1352, 742), (1384, 726), (1414, 744), (1410, 774)], "#2a2628", 2.2, 1.0)  # trash bags
     if disaster == "hunger":
         fg += shape([(120, 560), (400, 556), (402, 610), (118, 614)], "#e9dcc2", 2.4, 1.2) + text(260, 598, "SARADO / UBOS NA", 32, C["brick"])
@@ -202,6 +213,17 @@ def compose(day=1, sundown=10, night=False, disaster=None, parts=False):
     t = age
     layers = {"clouds": lit(render(clouds(night, t))), "laundry": lit(texture(render(laundry()), age=age, grime=0.2, stain=0, seed=5)),
               "crows": lit(render(crows()))}
+    if LIVE:
+        def cut(svg, seed, dx=12, dy=10):
+            a = texture(render(svg), age=age, grime=0.25, stain=0.05, seed=seed, grain_amt=0.03, mottle_scale=70)
+            return lit(paper(rim(comic(a, seed=9)), dx, dy, 8, 0.55))
+        layers["jeepney"] = cut(PR.jeepney(860, 560, 1.15, wheels=False), 71)
+        layers["wheel"] = cut(PR.wheel(960, 540, 1.15), 72, 4, 4)
+        layers["rooster"] = cut(PR.rooster(470, 650, 0.4), 73, 6, 5)
+        layers["cat"] = lit(render(cat(eyes=False)))
+        layers["cat_eyes"] = render('<g transform="translate(0 -12)"><circle cx="1614" cy="298" r="2.4" fill="#f6d65a"/><circle cx="1628" cy="298" r="2.4" fill="#f6d65a"/></g>')
+        layers["cat_tail"] = lit(render(cat_tail()))
+        layers["led"] = render(led(True))
     return out, layers
 
 def lighter(day, sundown, night, disaster, age):

@@ -302,7 +302,8 @@ namespace TDTS.UI
         private static GameObject Lid(RectTransform head, Rect4 eye, Color skin)
         {
             var lid = NewRect("Lid", head, new Vector2(eye.x0, eye.y0), new Vector2(eye.x1, eye.y1), new Vector2(-3f, -3f), new Vector2(3f, 3f));
-            Image image = Rounded(lid.gameObject.AddComponent<Image>(), skin, 40);
+            // a shade darker than the flat skin colour: the textured skin around the eyes sits in the lid's shadow
+            Image image = Rounded(lid.gameObject.AddComponent<Image>(), new Color(skin.r * 0.9f, skin.g * 0.87f, skin.b * 0.85f, skin.a), 40);
             image.raycastTarget = false;
             var lash = NewRect("Lash", lid, new Vector2(0.05f, 0.2f), new Vector2(0.95f, 0.2f), new Vector2(0f, -1.5f), new Vector2(0f, 1.5f));
             Image line = lash.gameObject.AddComponent<Image>();

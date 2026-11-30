@@ -181,6 +181,29 @@ def neck_of(m, b):
     low = ys.max(); row = xs[ys >= low - 3 * SC]
     return (float(row.mean()), float(low)), float(row.max() - row.min())
 
+
+def neck_wrap(img, m, b, nx, ny, col, height=34, lit=0.25):
+    """The back of a stand collar / roll neck: covers every bit of neck skin from the collar line up to `height`
+    px, so no skin shows beside the collar (Andre, Nov 30). Shaded round the neck, inked along its edges."""
+    a = np.array(img).astype(float); H, W = m["al"].shape
+    region = np.zeros((H, W), bool)
+    y0 = int(max(0, ny - height * SC)); y1 = int(min(H, ny + 8 * SC))
+    region[y0:y1] = m["skin"][y0:y1]
+    region = ndimage.binary_dilation(region, iterations=2 * SC) & m["al"] & ~m["rim"]
+    region &= ~(m["cloth"] & (np.arange(H)[:, None] > ny + 2 * SC))   # don't spill onto the jacket body
+    if not region.any(): return img
+    xs = np.nonzero(region.any(0))[0]; x0, x1 = xs.min(), xs.max()
+    u = (np.arange(W) - x0) / max(1, x1 - x0)
+    shade = 0.72 + 0.34 * np.clip(u, 0, 1) ** 0.8                       # far side (left) in shadow
+    rib = 1 + 0.05 * np.cos(np.arange(W) * 2 * math.pi / (7 * SC))
+    rgb = np.broadcast_to(np.array(col[:3], float)[None, None, :] * (shade * rib)[None, :, None], (H, W, 3))
+    a[:, :, :3][region] = np.clip(rgb[region], 0, 255)
+    a[:, :, 3][region] = 255
+    edge = ndimage.binary_dilation(region, iterations=int(1.6 * SC)) & ~ndimage.binary_erosion(region, iterations=int(1.6 * SC))
+    edge &= region | ~m["cloth"]
+    a[edge] = list(INK) + [255]
+    return Image.fromarray(a.astype(np.uint8))
+
 # ---------------------------------------------------------------- outfits
 def sleeve(code, top, bottom=None, kind="cotton", pattern=None, gloss=0.0, cuff=None, short=False, skin=None):
     arm = load(code, "arm")
@@ -245,6 +268,7 @@ def zip_jacket(code, top, bottom, number="01", num_col=(214, 30, 52), kind="canv
     torso = Image.fromarray(a.astype(np.uint8)); d = ImageDraw.Draw(torso)
     # stand collar: wraps the neck, open at the front where the zip starts; the far side is narrower
     cc = collar_col or top
+    torso = neck_wrap(torso, m, b, nx, ny, cc); d = ImageDraw.Draw(torso)
     for side in (-1, 1):
         w = nw * (0.55 if side < 0 else 0.72)
         hgt = (30 if side < 0 else 40) * SC
@@ -500,22 +524,33 @@ def acc_layer(code, kind, pad):
         d.line([(ncx + rn, ncy - ew * 0.2), (ncx + rn + (ear_x - ncx - rn) * 0.6, ncy - ew * 0.3), (ear_x, ncy - ew * 0.12)], fill=inkc, width=int(3.2 * SC), joint="curve")
 
     elif kind == "bandage_cheek":
-        cx, cy = (ncx + ear_x) / 2 + 2 * SC, ncy + ew * 1.3
-        for ang, ln in ((32, 0.85), (-28, 0.8)):
-            r = math.radians(ang); dx, dy = math.cos(r) * ew * ln, math.sin(r) * ew * ln
-            nx_, ny_ = -math.sin(r) * ew * 0.24, math.cos(r) * ew * 0.24
-            poly = [(cx - dx - nx_, cy - dy - ny_), (cx + dx - nx_, cy + dy - ny_), (cx + dx + nx_, cy + dy + ny_), (cx - dx + nx_, cy - dy + ny_)]
-            mk = draw_mask(head.size, lambda dd: dd.polygon(poly, fill=255))
-            put(shaded_fill(head.size, mk, (238, 214, 196), 0.85, 1.05))
-            d.polygon(poly, outline=inkc)
-            d.line(poly + poly[:1], fill=inkc, width=int(2.2 * SC), joint="curve")
-            for k in range(1, 6):  # the little breathing holes
-                t = k / 6; px_, py_ = cx - dx + 2 * dx * t, cy - dy + 2 * dy * t
-                if abs(t - 0.5) > 0.14: d.ellipse((px_ - 1.2 * SC, py_ - 1.2 * SC, px_ + 1.2 * SC, py_ + 1.2 * SC), fill=(196, 170, 150, 255))
-        pad_r = ew * 0.26
-        d.rounded_rectangle((cx - pad_r, cy - pad_r * 0.8, cx + pad_r, cy + pad_r * 0.8), 3 * SC, fill=(250, 244, 236, 255), outline=inkc, width=int(1.8 * SC))
-        stain = Image.new("RGBA", head.size, (0, 0, 0, 0)); ImageDraw.Draw(stain).ellipse((cx - pad_r * 0.55, cy - pad_r * 0.45, cx + pad_r * 0.6, cy + pad_r * 0.5), fill=(190, 60, 60, 150))
-        L.alpha_composite(stain.filter(ImageFilter.GaussianBlur(2 * SC)))
+        # After Andre's PSD sample: a plaster on the near cheek, between the nose and the ear, below the eye.
+        # One long strip on a slant with a shorter one across it; the pad and its blood spot where they cross.
+        # Squashed a little sideways (the cheek turns away), clipped to the head so it never sticks out.
+        cx, cy = ncx + (ear_x - ncx) * 0.34, ncy + ew * 1.15
+        squash = 0.86
+        layer = Image.new("RGBA", head.size, (0, 0, 0, 0)); dl = ImageDraw.Draw(layer)
+        def strip(ang, ln, wd):
+            r = math.radians(ang); dx, dy = math.cos(r) * ln * squash, math.sin(r) * ln
+            nx_, ny_ = -math.sin(r) * wd * squash, math.cos(r) * wd
+            return [(cx - dx - nx_, cy - dy - ny_), (cx + dx - nx_, cy + dy - ny_), (cx + dx + nx_, cy + dy + ny_), (cx - dx + nx_, cy - dy + ny_)], (dx, dy)
+        for ang, ln, wd in ((-52, ew * 0.78, ew * 0.2), (38, ew * 0.5, ew * 0.18)):
+            poly, (dx, dy) = strip(ang, ln, wd)
+            mk = draw_mask(head.size, lambda dd: dd.rounded_rectangle if False else dd.polygon(poly, fill=255)) & hal
+            arr = shaded_fill(head.size, mk, (222, 200, 196), 0.86, 1.06)
+            arr[..., 3] *= 0.94                                  # a touch see-through, like the sample
+            layer.alpha_composite(Image.fromarray(arr.astype(np.uint8)))
+            dl.line(poly + poly[:1], fill=inkc, width=int(2.0 * SC), joint="curve")
+            for k in (0.18, 0.3, 0.7, 0.82):                     # breathing holes on the tabs
+                px_, py_ = cx - dx + 2 * dx * k, cy - dy + 2 * dy * k
+                dl.ellipse((px_ - 1.1 * SC, py_ - 1.1 * SC, px_ + 1.1 * SC, py_ + 1.1 * SC), fill=(184, 160, 156, 255))
+        pad, _ = strip(-52, ew * 0.24, ew * 0.2)
+        dl.polygon(pad, fill=(238, 214, 214, 255)); dl.line(pad + pad[:1], fill=inkc, width=int(1.6 * SC))
+        stain = Image.new("RGBA", head.size, (0, 0, 0, 0))
+        ImageDraw.Draw(stain).ellipse((cx - ew * 0.13, cy - ew * 0.12, cx + ew * 0.11, cy + ew * 0.13), fill=(196, 64, 70, 170))
+        layer.alpha_composite(stain.filter(ImageFilter.GaussianBlur(1.6 * SC)))
+        arr = np.array(layer); arr[..., 3] = (arr[..., 3] * hal).astype(np.uint8)   # clipped to the head
+        L.alpha_composite(Image.fromarray(arr))
 
     elif kind == "bandage_head":
         y = min(fcy, ncy) - ew * 1.75
@@ -583,16 +618,25 @@ def acc_layer(code, kind, pad):
             d.line(crown + crown[:1], fill=inkc, width=int(3.2 * SC), joint="curve")
             d.line(band_pts, fill=inkc, width=int(3.2 * SC))
         else:
-            off = hh * 0.1
-            pts = [(x, crown_top[int(x)] + off + 6 * SC * math.sin(t * math.pi)) for x, t in zip(np.linspace(x0 + hw * 0.06, x1 - hw * 0.04, 40), np.linspace(0, 1, 40))]
+            # A plain semicircle (Andre, Nov 30), sized to each head: it spans the head from side to side, its ends
+            # come down to the top of the forehead, and its top sits just inside the crown (under any dip in the hair,
+            # like C6's heart-shaped top, so it always lies on the hair instead of floating).
+            xa, xb = x0 + hw * 0.05, x1 - hw * 0.07
+            cxh, rx = (xa + xb) / 2, (xb - xa) / 2
+            base = min(fcy, ncy) - ew * 1.15
+            mid = crown_top[int(cxh - rx * 0.45):int(cxh + rx * 0.45)]
+            apex = float(mid.max()) + hh * 0.04
+            ry = max(hh * 0.12, base - apex)
+            th = 8 * SC
+            pts = [(cxh + rx * math.cos(a_), base - ry * math.sin(a_)) for a_ in np.linspace(math.pi, 0, 48)]
+            upper = [(cxh + (rx + th * 0.6) * math.cos(a_), base - (ry + th) * math.sin(a_)) for a_ in np.linspace(math.pi, 0, 48)]
             colr = (200, 60, 72) if kind == "headband" else (36, 30, 36)
-            upper = [(x, y - 7 * SC) for x, y in pts]
             mk = draw_mask(head.size, lambda dd: dd.polygon(upper + pts[::-1], fill=255))
             put(shaded_fill(head.size, mk, colr, 0.75, 1.12))
             d.line(upper, fill=inkc, width=int(2.2 * SC)); d.line(pts, fill=inkc, width=int(2.2 * SC))
             if kind == "cat_ears":
                 for t, s in ((0.3, 0.78), (0.66, 1.0)):   # the far ear smaller
-                    i = int(t * 39); ex, ey = upper[i]
+                    i = int(t * (len(upper) - 1)); ex, ey = upper[i]
                     ear = [(ex - 17 * SC * s, ey + 2 * SC), (ex - 3 * SC * s, ey - 34 * SC * s), (ex + 15 * SC * s, ey)]
                     inner = [(ex - 9 * SC * s, ey - 2 * SC), (ex - 3 * SC * s, ey - 22 * SC * s), (ex + 7 * SC * s, ey - 2 * SC)]
                     mk = draw_mask(head.size, lambda dd: dd.polygon(ear, fill=255)); put(shaded_fill(head.size, mk, (40, 34, 40), 0.75, 1.15))

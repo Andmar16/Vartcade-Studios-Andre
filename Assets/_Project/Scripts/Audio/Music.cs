@@ -35,6 +35,18 @@ namespace TDTS.Audio
 
         public static MusicTrack Playing => instance != null ? instance.playing : MusicTrack.None;
 
+        /// <summary>0..1 multiplier on music and ambience, eased; the studio intro holds it at 0 while it plays.</summary>
+        public static float Duck { get; set; } = 1f;
+        private static float duckNow = 1f;
+        public static float DuckLevel => duckNow;
+
+        /// <summary>Silences music and ambience at once (no ease), until Duck is raised again.</summary>
+        public static void Hush()
+        {
+            Duck = 0f;
+            duckNow = 0f;
+        }
+
         /// <summary>Crossfades to this track (does nothing if it's already playing).</summary>
         public static void Play(MusicTrack track, float fadeTime = 1.5f)
         {
@@ -91,7 +103,8 @@ namespace TDTS.Audio
         private void Update()
         {
             fade = Mathf.MoveTowards(fade, 1f, Time.unscaledDeltaTime / fadeSeconds);
-            float level = GameSettings.MusicVolume;
+            duckNow = Mathf.MoveTowards(duckNow, Duck, Time.unscaledDeltaTime / 0.6f);
+            float level = GameSettings.MusicVolume * duckNow;
             // Equal-power crossfade, so the middle of a fade doesn't dip
             current.volume = level * Mathf.Sin(fade * Mathf.PI * 0.5f);
             previous.volume = level * Mathf.Cos(fade * Mathf.PI * 0.5f);

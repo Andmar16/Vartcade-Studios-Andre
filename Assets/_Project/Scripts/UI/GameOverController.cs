@@ -772,7 +772,8 @@ namespace TDTS.UI
         {
             parts = new BunkerParts();
             var layer = NewRect("Bunker", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Sprite room = ArtKit.Get("RoomV3/room_peaceful") ?? ArtKit.Get("RoomV3/room_day1");
+            // The concrete bunker behind the hatch (R-A redone in the v3 style; src/bunker.py)
+            Sprite room = ArtKit.Get("RoomV3/bunker_inside") ?? ArtKit.Get("RoomV3/room_peaceful");
             Image bg = ArtKit.Full(layer, "Room", room);
             if (room == null) bg.color = new Color32(0x24, 0x1C, 0x1A, 255);
             RawImage glow = Glow(layer, "LampGlow", 1300f, new Color(1f, 0.83f, 0.55f, 0.4f));

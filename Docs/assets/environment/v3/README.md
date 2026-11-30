@@ -159,3 +159,44 @@ Sources: `src/ending.py`, `src/victory.py`, `src/dress_board.py`.
 **To check in Unity:** compile; buy and save a look from the main menu and from the lobby; puppets at the table wear it
 (also on a second device); play to Sundown offline and online (key holder, bunker full, tie); cans go up by the shown
 amount.
+
+## Fixes and a living menu (Nov 30, evening)
+
+![Winners in the concrete bunker](renders/ending/winners_two.jpg)
+
+- **Collars:** the jackets' stand collars (the jumpsuit "turtlenecks") now wrap the whole neck, so no skin shows beside
+  them on any body (`neck_wrap` in `src/dress2.py`). ![collars](renders/shop/fix_collars.jpg)
+- **Headband / cat ears:** a plain curved band set into the hair, no longer tracing C6's heart-shaped hairline.
+- **Cheek bandage:** redrawn after Andre's PSD sample: a slanted plaster with a shorter strip across it, pad and blood
+  spot in the middle, on the near cheek, clipped to the head. ![fixes](renders/shop/fix_headband_bandage.jpg)
+- **The bunker (ending):** the winners now stand in a separate concrete bunker, the v1 R-A "Concrete bunker" redone in
+  the v3 paper style: curved vault, ribs and bolts, pipes, hanging lamp, full supply shelves, bunk bed, WARNING / STAY
+  INSIDE poster, the round vault door (shut), sandbags and water drums (`src/bunker.py` ->
+  `Resources/RoomV3/bunker_inside.jpg`). Used by `GameOverController` and the result boards.
+- **Studio intro:** `StudioIntro.cs` plays `StreamingAssets/Intro/studio_intro.mp4` once per launch over the main menu
+  (any click / key / tap skips; music and street sounds wait, then fade in). The team's Intro_Studio.mp4 was only
+  adjusted for loudness (-13.9 LUFS peaking at 0 dB, brought to -16 LUFS / -2.4 dB to sit with the game's music), a
+  short audio fade at the end, and re-encoded H.264 Main + AAC 48 kHz with fast start. Only plays when the game starts
+  on the MainMenu scene.
+- **Living menu street** (`StreetBackdrop.cs`, `src/street_live.py`, preview: `src/menu_preview.py`): the jeepney,
+  rooster, cat and BUKAS sign are now their own sprites. The jeepney loops: idles (shake, exhaust puffs), honks, drives
+  off left, comes back from the right and brakes (`jeep_idle`, `jeep_horn`, `jeep_leave`, `jeep_arrive`); the rooster
+  pecks or crows (`rooster_crow`); the cat swishes its tail, blinks and meows (`cat_meow`); the BUKAS LED blinks; the
+  hatch lamp flickers (`lamp_buzz`); litter blows across the road (`paper_rustle`); a dog and a tricycle are heard far
+  off (`dog_far`, `tricycle_far`). Reduce motion keeps everything still.
+
+## The cast, textured; the headband as a semicircle (Nov 30, late)
+
+![Cast textured](renders/shop/cast_textured.jpg)
+
+- **Skin and hair** now get the same paper treatment as the clothes (`src/skin.py`, reading the untouched originals
+  kept outside the repo): rounded light from the near side (from the silhouette's distance field), a warm mottle,
+  stepped 3 px dither in the shade, halftone dots, paper fibre. Hair gets long strand texture and a sheen band on the
+  lit crown. Skin is told from hair by each character's own skin colour (`cast_layout.json`), so C4's auburn hair
+  stays hair. Line art is never painted over.
+- **Eyes:** off-white with a shadow under the upper lid and darker corners; the iris (found as the dark pixels with
+  eye-white on both sides, so the lid line is left alone) is redrawn in the character's eye colour, lighter at the
+  bottom with a dark rim, a pupil and a catch-light. The blink lids in `Puppet.cs` are a shade darker to match.
+- **The default Bunker Top** gets the shop clothes' canvas treatment in its own grey.
+- **Headband / cat ears:** a plain semicircle sized to each head (side to side, ends at the top of the forehead, top
+  just inside the crown, under C6's hair dip).

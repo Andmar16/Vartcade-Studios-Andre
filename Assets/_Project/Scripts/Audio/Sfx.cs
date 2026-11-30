@@ -98,7 +98,7 @@ namespace TDTS.Audio
         private void Update()
         {
             bedFade = Mathf.MoveTowards(bedFade, 1f, Time.unscaledDeltaTime / 2f);
-            float level = GameSettings.SoundVolume;
+            float level = GameSettings.SoundVolume * Music.DuckLevel; // ambience waits for the studio intro too
             bedA.volume = level * Mathf.Sin(bedFade * Mathf.PI * 0.5f);
             bedB.volume = level * Mathf.Cos(bedFade * Mathf.PI * 0.5f);
             if (bedFade >= 1f && bedB.isPlaying) bedB.Stop();
