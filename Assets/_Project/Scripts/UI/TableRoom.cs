@@ -162,6 +162,7 @@ namespace TDTS.UI
             gameObject.AddComponent<RoomLife>().Build(board);  // the lamp sways, dust drifts, birds fly past
             gameObject.AddComponent<RondoOverlay>(); // board 07: the Rondo spin and result
             gameObject.AddComponent<TableInput>();   // drag, trade picker, focus view, Night pause
+            QuickChat.Ensure();                      // Tab opens the quick-chat wheel from the start
             LayOutTable(root);
         }
 

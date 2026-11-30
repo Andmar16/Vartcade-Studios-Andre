@@ -280,23 +280,10 @@ namespace TDTS.UI
             float w = col.rect.rect.width > 0f ? col.rect.rect.width : 440f * s;
             RectTransform r = col.rect;
 
-            // A round portrait: the player's puppet, cropped to head and shoulders
+            // Their portrait in their own mirror frame from the shop, so everyone sees the frame they picked (Dec 1)
             float face = 200f * s;
-            var portrait = NewRect("Face", r, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-face / 2f, -face), new Vector2(face / 2f, 0f));
-            Image disc = portrait.gameObject.AddComponent<Image>();
-            disc.sprite = CircleSprite();
-            disc.color = new Color32(0xC9, 0x98, 0x5E, 255);
-            portrait.gameObject.AddComponent<Mask>().showMaskGraphic = true;
-            var ring = NewRect("Ring", r, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-face / 2f - 6f, -face - 6f), new Vector2(face / 2f + 6f, 6f));
-            Image ringImage = ring.gameObject.AddComponent<Image>();
-            ringImage.sprite = CircleSprite();
-            ringImage.color = col.you ? Yellow : Ink;
-            ringImage.raycastTarget = false;
-            ring.SetSiblingIndex(portrait.GetSiblingIndex());
-            Puppet bust = Puppet.Create(portrait, new Vector2(0.5f, 0f), col.seat, face * 2.1f, col.seat % 2 == 0, false,
-                PlayerLook.For(col.player.playerName), PlayerLook.WearFor(col.player.playerName));
-            ((RectTransform)bust.transform).anchoredPosition = new Vector2(0f, -face * 0.78f);
-            bust.enabled = false; // a still portrait
+            RectTransform portrait = FramedPortrait(r, col.player, col.seat, face * 1.08f, 8f * s);
+            portrait.anchorMin = portrait.anchorMax = new Vector2(0.5f, 1f);
 
             var plaque = NewRect("Name", r, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-150f * s, -face - 70f * s), new Vector2(150f * s, -face + 8f * s));
             Image plate = plaque.gameObject.AddComponent<Image>();
@@ -799,14 +786,17 @@ namespace TDTS.UI
             parts.pops.Add((sign, 0f, new Vector2(0f, 60f)));
 
             // The winners, under the lamp, each on a plaque with why
-            float spacing = winners.Count >= 3 ? 400f : 470f; // three fit between the list on the left and the cans card
+            float spacing = winners.Count >= 3 ? 380f : 470f; // three fit between the list on the left and the cans card
             float first = 960f - spacing * (winners.Count - 1) / 2f;
             for (int i = 0; i < winners.Count; i++)
             {
                 PlayerData w = winners[i];
                 int seat = players.IndexOf(w) + 1;
                 float x = first + i * spacing;
-                Puppet puppet = Puppet.Create(layer, new Vector2(x / 1920f, 262f / 1080f), seat, 520f, seat % 2 == 0, false,
+                float tall = winners.Count >= 3 ? 450f : 520f; // three stand a little smaller so their frames still show
+                RectTransform wallFrame = HangFrame(layer, w, x, winners.Count >= 3 ? 470f : 540f, tall); // their frame, behind them on the wall
+                parts.pops.Add((wallFrame, 0.1f + i * 0.3f, new Vector2(0f, 40f)));
+                Puppet puppet = Puppet.Create(layer, new Vector2(x / 1920f, 262f / 1080f), seat, tall, seat % 2 == 0, false,
                     PlayerLook.For(w.playerName), PlayerLook.WearFor(w.playerName));
                 parts.pops.Add(((RectTransform)puppet.transform, 0.2f + i * 0.3f, new Vector2(0f, -60f)));
                 RectTransform plaque = Plaque(layer, x, w.playerName.ToUpperInvariant() + (w == me ? " · YOU" : ""),
@@ -914,6 +904,46 @@ namespace TDTS.UI
         }
 
         private static string Title(string word) => $"<b>{word}</b>";
+
+        /// <summary>
+        /// A player's character in their mirror frame (Wardrobe.Look.frame; the vanity mirror if they have none), the way
+        /// the main menu's mirror shows yours: glass, head and shoulders, then the frame on top. The top edge sits at
+        /// `top` px from the parent's top.
+        /// </summary>
+        private static RectTransform FramedPortrait(RectTransform parent, PlayerData player, int seat, float height, float top)
+        {
+            float width = height * 520f / 720f; // the frames' art size
+            var frame = NewRect("Frame", parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-width / 2f, top - height), new Vector2(width / 2f, top));
+            Wardrobe.Look wear = PlayerLook.WearFor(player.playerName);
+            Sprite glassArt = ArtKit.Get("UI3/mirror_back");
+            Image glass = ArtKit.Full(frame, "Glass", glassArt);
+            if (glassArt == null) { glass.sprite = CircleSprite(); glass.color = new Color32(0x2A, 0x33, 0x38, 255); }
+            glass.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            Puppet bust = Puppet.Create(glass.transform, new Vector2(0.5f, (720f - 665f) / 720f), seat, height * 470f / 720f, seat % 2 == 0, false,
+                PlayerLook.For(player.playerName), wear);
+            if (bust != null) bust.enabled = false; // a still portrait
+            Image art = ArtKit.Full(frame, "FrameArt", Wardrobe.FrameSprite(wear != null ? wear.frame : Wardrobe.DefaultFrame));
+            art.raycastTarget = false;
+            return frame;
+        }
+
+        /// <summary>The winner's mirror frame hung on the bunker wall behind them, so it rings their head and shoulders.</summary>
+        private static RectTransform HangFrame(RectTransform layer, PlayerData player, float x, float h, float puppetHeight)
+        {
+            Wardrobe.Look wear = PlayerLook.WearFor(player.playerName);
+            float w = h * 520f / 720f;
+            float bottom = 262f + puppetHeight * 0.66f - h / 2f; // centred on the standing puppet's chest and head
+            var frame = NewRect("WallFrame", layer, new Vector2(x / 1920f, 0f), new Vector2(x / 1920f, 0f), new Vector2(-w / 2f, bottom), new Vector2(w / 2f, bottom + h));
+            Image glass = ArtKit.Full(frame, "Glass", ArtKit.Get("UI3/mirror_back"));
+            if (glass.sprite == null) glass.color = new Color(0f, 0f, 0f, 0f);
+            else glass.color = new Color(0.75f, 0.78f, 0.8f, 1f); // the glass in the lamp's shade
+            Image art = ArtKit.Full(frame, "FrameArt", Wardrobe.FrameSprite(wear != null ? wear.frame : Wardrobe.DefaultFrame));
+            art.raycastTarget = false;
+            var shadow = art.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.45f);
+            shadow.effectDistance = new Vector2(8f, -10f);
+            return frame;
+        }
 
         private static RectTransform Plaque(RectTransform layer, float x, string name, string why)
         {

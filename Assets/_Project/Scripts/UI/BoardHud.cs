@@ -31,6 +31,9 @@ namespace TDTS.UI
         private readonly List<Image> dots = new List<Image>();
         private readonly Dictionary<SupplyKind, (CanvasGroup row, TextMeshProUGUI mark)> kindRows = new Dictionary<SupplyKind, (CanvasGroup, TextMeshProUGUI)>();
         private Puppet portraitPuppet;
+
+        /// <summary>Your portrait's character (bottom left): your quick-chat bubbles and faces show on it.</summary>
+        public static Puppet LocalPortrait { get; private set; }
         private RectTransform portrait;
         private string hudShown = "", kindsShown = "", pillShown = "";
         private int timerTurn = -1;
@@ -160,81 +163,17 @@ namespace TDTS.UI
         // ---------- 05-5 Emotes ----------
 
         private RectTransform emotes;
-        private float emoteReadyAt;
 
         private void BuildEmotes()
         {
-            // left 160, bottom 30, gap 8: 44 high, padding 0 14, radius 22, charcoal .92, 2 px #4A4A4A, Roboto 500 13
+            // Dec 1: one CHAT button where the beta's four emote chips were; it opens the quick-chat wheel (Tab too)
             emotes = Board.Rect(board, "Emotes", 0f, 0f, 1280f, 720f);
-            float x = 160f;
-            foreach (string emote in new[] { "Angry", "Giddy", "Sad", "Thinking" })
-            {
-                float w = Board.Measure(emotes, emote, 13f) + 28f + 4f;
-                string said = emote;
-                Board.Chip(emotes, emote, x, 720f - 30f - 44f, w, 44f, Panel, UITheme.Cream, 13f, () => Emote(said), 22f, Board.Hex("#4A4A4A"), 2f);
-                x += w + 8f;
-            }
-        }
-
-        /// <summary>Your portrait says it for 2.5 s; 3 s cooldown so nobody spams (it shows on your screen only for now).</summary>
-        private void Emote(string emote)
-        {
-            CloseEmoteWheel();
-            if (Time.unscaledTime < emoteReadyAt) return;
-            emoteReadyAt = Time.unscaledTime + 3f;
-            float w = Mathf.Min(320f, Board.Measure(board, emote, 15f, bold: true) + 26f);
-            RectTransform bubble = Board.Box(board, "Emote", 70f, 524f, w, 28f, UITheme.Cream, 14f, UITheme.Charcoal, 2f);
-            Board.Text(bubble, "Label", emote, 0f, 3f, w, 24f, 15f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Top);
-            Motion.PopIn(Motion.Centre(bubble), 0.3f, 0f, 0.5f);
-            Destroy(bubble.gameObject, 2.5f);
-        }
-
-        // ---------- Emote wheel and quick chat (design feedback, Nov 26) ----------
-
-        private RectTransform emoteWheel;
-        private static readonly string[] WheelEmotes = { "Angry!", "Hahaha", "Sad...", "Hmm...", "WHAT?!", "GG" };
-        private static readonly string[] QuickChat =
-        {
-            "Trade with me?", "Nice one.", "Don't trust them.", "I've got nothing, promise.", "Hurry up!", "Good game!",
-        };
-
-        /// <summary>
-        /// Six emotes fan out in an arc around your portrait (bottom left), with a quick-chat list beside them.
-        /// Pick one and your portrait says it; click the portrait again (or Esc) to close.
-        /// </summary>
-        private void ToggleEmoteWheel()
-        {
-            if (emoteWheel != null) { CloseEmoteWheel(); return; }
-            emoteWheel = Board.Rect(board, "EmoteWheel", 0f, 0f, 1280f, 720f);
-            emoteWheel.SetAsLastSibling();
-            Vector2 centre = new Vector2(88f, 624f);
-            for (int i = 0; i < WheelEmotes.Length; i++)
-            {
-                // From straight up round to the right, 150 px out
-                float a = Mathf.Lerp(95f, -5f, i / (WheelEmotes.Length - 1f)) * Mathf.Deg2Rad;
-                Vector2 at = centre + new Vector2(Mathf.Cos(a), -Mathf.Sin(a)) * 150f;
-                string said = WheelEmotes[i];
-                Button chip = Board.Chip(emoteWheel, said, at.x - 46f, at.y - 18f, 92f, 36f, Panel, UITheme.Cream, 14f, () => Emote(said), 18f, UITheme.Gold, 2f);
-                RectTransform r = Motion.Centre((RectTransform)chip.transform);
-                HoverGlow.Add(r.gameObject, spread: 0.3f);
-                Motion.PopIn(r, 0.28f, i * 0.04f, 0.3f);
-            }
-
-            RectTransform chat = Board.Box(emoteWheel, "QuickChat", 268f, 444f, 236f, 34f + QuickChat.Length * 34f + 8f, Panel, 10f, UITheme.Gold, 2f);
-            Board.Text(chat, "Label", "QUICK CHAT", 14f, 10f, 200f, 14f, 11f, UITheme.Gold, bold: true, letterSpacing: 1f);
-            for (int i = 0; i < QuickChat.Length; i++)
-            {
-                string said = QuickChat[i];
-                Button line = Board.Chip(chat, said, 10f, 32f + i * 34f, 216f, 30f, Board.Hex("#2B2F33"), UITheme.Cream, 13f, () => Emote(said), 6f);
-                HoverGlow.Add(line.gameObject, spread: 0.2f);
-            }
-            Motion.SlideIn(Motion.Centre(chat), 0.3f, 0.12f, -40f);
-        }
-
-        private void CloseEmoteWheel()
-        {
-            if (emoteWheel != null) Destroy(emoteWheel.gameObject);
-            emoteWheel = null;
+            QuickChat.Ensure();
+            float w = Board.Measure(emotes, "CHAT", 13f, bold: true) + 28f + 46f;
+            Button chat = Board.Chip(emotes, "CHAT", 160f, 720f - 30f - 44f, w, 44f, Panel, UITheme.Cream, 13f, QuickChat.Toggle, 22f, UITheme.Gold, 2f);
+            RectTransform key = Board.Box((RectTransform)chat.transform, "Key", w - 42f, 11f, 32f, 22f, UITheme.Cream, 4f);
+            Board.Text(key, "Label", "TAB", 0f, 2f, 32f, 18f, 10f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Top);
+            HoverGlow.Add(chat.gameObject, spread: 0.2f);
         }
 
         // ---------- 05-6 Incoming trade ----------
@@ -628,9 +567,10 @@ namespace TDTS.UI
             Motion.Centre(portrait);
             // Design feedback (Nov 26): click your portrait for the emote wheel and quick chat
             portrait.GetComponent<Image>().raycastTarget = true;
-            portrait.gameObject.AddComponent<Button>().onClick.AddListener(ToggleEmoteWheel);
+            portrait.gameObject.AddComponent<Button>().onClick.AddListener(QuickChat.Toggle); // Dec 1: the quick-chat wheel (also Tab)
             HoverGlow.Add(portrait.gameObject, spread: 0.2f);
-            portraitPuppet = Puppet.Create(window, new Vector2((-2f + 62f) / 120f, 1f - (18f + 148f * 0.78f) / 120f), seat, 148f * 0.78f * Board.S, big: true);
+            LocalPortrait = portraitPuppet = Puppet.Create(window, new Vector2((-2f + 62f) / 120f, 1f - (18f + 148f * 0.78f) / 120f), seat, 148f * 0.78f * Board.S, true, false,
+                PlayerLook.Saved, Wardrobe.Current); // your own character and clothes (the seat number alone picked the wrong one)
             portraitPuppet.HideNumber(); // the YOU tag says who it is
             RectTransform you = Board.Box(board, "You", 54f, 668f, 44f, 19.6f, UITheme.Gold, 4f);
             Board.Text(you, "Label", "YOU", 0f, 0f, 44f, 19.6f, 12f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Center);

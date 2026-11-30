@@ -178,7 +178,7 @@ namespace TDTS.UI
                 text.fontStyle = FontStyles.Normal;
                 var control = NewRect(label + "Control", panel, new Vector2(0.45f, 1f), new Vector2(1f, 1f),
                     new Vector2(12f, y - 58f), new Vector2(-56f, y - 10f));
-                y -= 104f;
+                y -= 96f;
                 return control;
             }
 
@@ -202,6 +202,9 @@ namespace TDTS.UI
 
             Segmented(Row("Screen filters", "Warm tint, paper, dusk and night"), new[] { "All", "Light", "Off" },
                 (int)GameSettings.ScreenFilters, i => GameSettings.ScreenFilters = (GameSettings.Filters)i);
+
+            Segmented(Row("Quick chat", "Other players' speech bubbles"), new[] { "Show", "Hide" },
+                GameSettings.ShowChat ? 0 : 1, i => GameSettings.ShowChat = i == 0);
 
             var done = NewRect("Done", panel, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-296f, 36f), new Vector2(-56f, 100f));
             MakeButton(done, "Done", AccentColor, () => Close(overlay, onClose), 24);

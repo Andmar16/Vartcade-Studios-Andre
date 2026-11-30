@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using TDTS.Managers;
 using static TDTS.UI.SundownArt;
@@ -10,194 +11,347 @@ using static TDTS.UI.SundownArt;
 namespace TDTS.UI
 {
     /// <summary>
-    /// Wireframe board 07 (html/07_Rondo.html): the Rondo spin as a full overlay, to the board's numbers.
-    /// The table dims (rgba(10,8,8,.6)); the 420 px wheel (10 px charcoal rim, 6 px gold ring) rises at
-    /// 400,120 with its eight slices and names, the cream pointer on top and the RONDO hub; it spins
-    /// 3 to 4 s with an ease-out and lands the result under the pointer. Then the result banner stamps in
-    /// at 340,560 (orange for disasters, gold for Peaceful Day, dark red for the Doomsday Clock) with what
-    /// it did to YOU, and stays 5 s. The whole show is named "RondoBanner", so the turn popup waits for it.
+    /// The Rondo as a full-screen event (approved Dec 1). When the wheel is spun, the small wheel in the wall frame
+    /// pops out to the middle of the screen, over everything: the room dims, it spins with a click on every peg, slows
+    /// right down for suspense (the pointer teeters on the last peg), tips over and lands with a flash. Everyone at the
+    /// table looks scared while it spins, then shocked at a disaster or calm on a Peaceful Day. A banner names the result
+    /// and what it did to you; then the wheel shrinks back into the wall frame, which keeps showing today's result
+    /// without covering anyone's cards. The whole show is named "RondoBanner", so the turn popup waits for it.
     /// TableRoom adds this in the room layout.
     /// </summary>
     public class RondoOverlay : MonoBehaviour
     {
-        private const float ShowSeconds = 5f;
+        private const float Size = 600f;          // the big wheel's wedges, in 1920 x 1080 reference pixels (clear of the banner)
+        private const float PopSeconds = 0.6f, FastSeconds = 3.2f, CreepSeconds = 2.6f, HoldSeconds = 3.4f;
+        private const float Wedge = 45f, Peg = 22.5f; // 8 wedges, 16 pegs on the painted wheel
 
-        // Slices clockwise from the top: (colour, share of the wheel, name), in RondoResult order
-        private static readonly (string hex, float share, string name)[] Slices =
+        // Fallback slices (no Wheel art): colour and name, in RondoResult order
+        private static readonly (string hex, string name)[] Slices =
         {
-            ("#632B29", .13f, "PURGE"), ("#3B5F67", .13f, "TRADING ONLY"), ("#D9822B", .13f, "HUNGER"), ("#4A4440", .13f, "TORNADO"),
-            ("#B53B32", .13f, "DOOMSDAY"), ("#1E2230", .13f, "BLACKOUT"), ("#3E6B3A", .13f, "OUTBREAK"), ("#E5A836", .09f, "PEACEFUL"),
+            ("#632B29", "PURGE"), ("#3B5F67", "TRADING ONLY"), ("#D9822B", "HUNGER"), ("#4A4440", "TORNADO"),
+            ("#B53B32", "DOOMSDAY"), ("#1E2230", "BLACKOUT"), ("#3E6B3A", "OUTBREAK"), ("#E5A836", "PEACEFUL"),
         };
 
+        /// <summary>True while the event is on screen (the wall wheel stays quiet so the clicks aren't doubled).</summary>
+        public static bool Showing { get; private set; }
+
         private IGameView view;
-        private Transform canvas;
+        private bool skip;
 
         private void Start()
         {
             view = GameView.Current;
-            Canvas c = FindAnyObjectByType<Canvas>();
-            if (view == null || c == null) { enabled = false; return; }
-            canvas = c.rootCanvas.transform;
+            if (view == null) { enabled = false; return; }
             view.OnRondoSpun += HandleSpun;
         }
 
         private void OnDestroy()
         {
             if (view != null) view.OnRondoSpun -= HandleSpun;
+            Showing = false;
         }
 
         private void HandleSpun(RondoResult result) => StartCoroutine(Show(result));
 
+        private void Update()
+        {
+            // After it lands, a tap or a key moves on
+            if (!Showing) return;
+            if ((Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) || (Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame)
+                || (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame))
+                skip = true;
+        }
+
         private IEnumerator Show(RondoResult result)
         {
+            Showing = true;
             List<string> before = view.LocalPlayer?.hand.Select(h => h.FrontName).ToList() ?? new List<string>();
             int day = view.CurrentDay;
 
             // 08 comes first: let the morning recap close
             yield return null;
             while (GameObject.Find("MorningRecap") != null) yield return null;
+            bool still = GameSettings.ReduceMotion;
 
-            // Design feedback (Nov 26): the spin is part of the room (behind your cards and the HUD), centred, no dimming
-            Transform holderParent = TableRoom.Current != null ? TableRoom.Current.BoardRect : canvas;
-            RectTransform root = Board.Rect(holderParent, "RondoBanner", 0f, 0f, 1280f, 720f);
-            root.anchorMin = root.anchorMax = new Vector2(0.5f, 0.5f);
-            root.pivot = new Vector2(0.5f, 0.5f);
-            root.anchoredPosition = Vector2.zero;
-            root.SetAsLastSibling();
-            var group = root.gameObject.AddComponent<CanvasGroup>();
-            group.blocksRaycasts = false;
+            // Its own canvas, above the table, the HUD and the quick chat
+            var host = new GameObject("RondoBanner", typeof(RectTransform));
+            var canvas = host.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 500;
+            var scaler = host.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            host.AddComponent<GraphicRaycaster>();
+            var root = (RectTransform)host.transform;
 
-            if (TableRoom.Current == null)
-                Board.Rect(root, "Dim", -400f, -200f, 2080f, 1120f).gameObject.AddComponent<Image>().color = new Color(10f / 255f, 8f / 255f, 8f / 255f, 0.35f);
+            // The room dims, darker at the edges
+            var dim = NewRect("Dim", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject.AddComponent<Image>();
+            dim.color = new Color(0.04f, 0.03f, 0.03f, 0f);
+            var vignette = NewRect("Vignette", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject.AddComponent<RawImage>();
+            vignette.texture = VignetteTexture();
+            vignette.color = new Color(1f, 1f, 1f, 0f);
+            vignette.raycastTarget = false;
+            var light = NewRect("Light", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-700f, -640f), new Vector2(700f, 640f)).gameObject.AddComponent<RawImage>();
+            light.texture = GlowTexture();
+            light.color = new Color(1f, 0.82f, 0.5f, 0f);
+            light.raycastTarget = false;
 
-            // Wheel 400,120 420x420, border 10 charcoal, gold ring 6 (box-shadow 0 0 0 6px)
-            RectTransform holder = Board.Rect(root, "WheelHolder", 414f, 134f, 452f, 452f); // centred on the screen
-            Board.Ellipse(holder, "Gold", 0f, 0f, 452f, 452f, UITheme.Gold);
-            Board.Ellipse(holder, "Rim", 6f, 6f, 440f, 440f, UITheme.Charcoal);
-            RectTransform wheel = Board.Rect(holder, "Wheel", 16f, 16f, 420f, 420f);
-            wheel.pivot = new Vector2(0.5f, 0.5f);
-            wheel.anchoredPosition += new Vector2(210f * Board.S, -210f * Board.S);
-            // The design team's painted wheel when it's in the project, so this spin matches the one on the wall
-            Sprite face = ArtKit.Get("Wheel/wheel_face");
-            if (face != null)
+            // The big wheel: rims (two, so the bulbs chase), face, hub and pointer
+            RectTransform group = NewRect("Wheel", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            group.anchoredPosition = new Vector2(0f, 70f);
+            bool art = ArtKit.Has("Wheel/wheel_face");
+            Image rimA = null, rimB = null;
+            RectTransform face, pointer;
+            if (art)
             {
-                var art = Board.Rect(wheel, "Face", -18f, -18f, 456f, 456f).gameObject.AddComponent<Image>();
-                art.sprite = face;
-                art.preserveAspect = true;
-                art.raycastTarget = false;
+                rimA = ArtImage("RimA", group, "Wheel/wheel_rim_a", Size * 512f / 448f);
+                rimB = ArtImage("RimB", group, "Wheel/wheel_rim_b", Size * 512f / 448f);
+                rimB.enabled = false;
+                face = NewRect("Face", group, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                face.sizeDelta = new Vector2(Size, Size);
+                ArtImage("Art", face, "Wheel/wheel_face", Size * 512f / 452f);
+                ArtImage("Hub", group, "Wheel/wheel_hub", Size * 0.3f);
+                pointer = ArtImage("Pointer", group, "Wheel/wheel_pointer", 120f).rectTransform;
+                pointer.sizeDelta = new Vector2(120f, 150f);
             }
-            else BuildSlices(wheel);
-
-            // Hub 580,300 80x80 (+5 border gold), pointer 598,96 (44 wide, 44 down), both above the wheel
-            RectTransform hub = Board.Ellipse(root, "Hub", 595f, 315f, 90f, 90f, UITheme.Charcoal, UITheme.Gold, 5f);
-            Board.Text(hub, "Label", "RONDO", 0f, 0f, 90f, 90f, 16f, UITheme.Gold, BoardFont.Title, align: TextAlignmentOptions.Center);
-            var pointer = Board.Rect(root, "Pointer", 618f, 126f, 44f, 44f).gameObject.AddComponent<RawImage>();
-            pointer.texture = Board.Polygon(new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 1f) }, UITheme.Cream, 64, 64);
-            pointer.raycastTarget = false;
-
-            // Rise 0.4 s, then spin with an ease-out and land the result's slice under the pointer
-            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.4f)
+            else
             {
-                group.alpha = t;
-                holder.localScale = Vector3.one * Mathf.Lerp(0.6f, 1f, t);
+                face = NewRect("Face", group, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                face.sizeDelta = new Vector2(Size, Size);
+                BuildSlices(face);
+                var hub = NewRect("Hub", group, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-70f, -70f), new Vector2(70f, 70f));
+                var hubImage = hub.gameObject.AddComponent<Image>();
+                hubImage.sprite = CircleSprite();
+                hubImage.color = UITheme.Charcoal;
+                pointer = NewRect("Pointer", group, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-40f, -50f), new Vector2(40f, 50f));
+                var tri = pointer.gameObject.AddComponent<RawImage>();
+                tri.texture = Board.Polygon(new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 1f) }, UITheme.Cream, 64, 64);
+                tri.raycastTarget = false;
+            }
+            pointer.pivot = new Vector2(0.5f, 0.85f);
+            pointer.anchoredPosition = new Vector2(0f, Size / 2f + 40f);
+            face.localEulerAngles = Vector3.zero;
+
+            // It starts as the small wheel in the wall frame and pops out to the middle
+            RondoDial wall = FindAnyObjectByType<RondoDial>();
+            Vector2 from = WallPoint(root, wall, out float fromScale);
+            float startAngle = wall != null ? wall.WheelAngle : 0f;
+            face.localEulerAngles = new Vector3(0f, 0f, startAngle);
+            TDTS.Audio.Sfx.Play("paper_whoosh", 0.7f);
+            TDTS.Audio.Sfx.Play("rondo_spin", 0.7f);
+            foreach (Puppet p in FindObjectsByType<Puppet>(FindObjectsSortMode.None)) p.HoldFace(Puppet.Face.Scared);
+            Vector2 centre = group.anchoredPosition;
+            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / PopSeconds)
+            {
+                float k = still ? 1f : Back(t);
+                group.anchoredPosition = Vector2.LerpUnclamped(from, centre, still ? 1f : EaseOut(t));
+                group.localScale = Vector3.one * Mathf.LerpUnclamped(fromScale, 1f, k);
+                group.localEulerAngles = new Vector3(0f, 0f, (1f - t) * -12f);
+                dim.color = new Color(dim.color.r, dim.color.g, dim.color.b, 0.62f * t);
+                vignette.color = new Color(1f, 1f, 1f, t);
+                light.color = new Color(light.color.r, light.color.g, light.color.b, 0.22f * t);
                 yield return null;
             }
-            group.alpha = 1f;
-            holder.localScale = Vector3.one;
+            group.anchoredPosition = centre;
+            group.localScale = Vector3.one;
+            group.localEulerAngles = Vector3.zero;
 
-            float middle = face != null ? ((int)result + 0.5f) / 8f : SliceMiddle((int)result); // the painted wheel has 8 equal wedges
-            float target = middle * 360f + 360f * 5f;
-            float spin = Mathf.Max(3f, RondoDial.SpinSeconds);
-            for (float t = 0f; t < 1f; t += Time.deltaTime / spin)
+            // The spin: fast, then a long creep through the last wedge and a half, a teeter on the last peg, and over
+            float target = ((int)result + 0.5f) * Wedge;
+            float end = startAngle + Mathf.Repeat(target - startAngle, 360f) + 360f * 5f;
+            float edge = end - Peg;                     // the peg before the result's middle
+            float creepFrom = end - Wedge * 1.6f;
+            float total = still ? 0.01f : FastSeconds + CreepSeconds;
+            int lastPeg = Mathf.FloorToInt(startAngle / Peg);
+            for (float t = 0f; t < total; t += Time.unscaledDeltaTime)
             {
-                float eased = 1f - Mathf.Pow(1f - t, 3f);
-                wheel.localEulerAngles = new Vector3(0f, 0f, target * eased);
+                float angle;
+                if (t < FastSeconds)
+                    angle = Mathf.Lerp(startAngle, creepFrom, 1f - Mathf.Pow(1f - t / FastSeconds, 2.2f));
+                else
+                {
+                    float u = (t - FastSeconds) / CreepSeconds;
+                    if (u < 0.62f) angle = Mathf.Lerp(creepFrom, edge - 2.5f, EaseOut(u / 0.62f));              // slowing...
+                    else if (u < 0.86f) angle = edge - 2.5f + 3.2f * Mathf.Sin((u - 0.62f) / 0.24f * Mathf.PI * 0.5f) // teetering on the peg
+                                               - Mathf.Sin((u - 0.62f) / 0.24f * Mathf.PI * 3f) * 0.6f;
+                    else angle = Mathf.Lerp(edge + 0.7f, end, Smooth((u - 0.86f) / 0.14f));                       // ...and over
+                }
+                face.localEulerAngles = new Vector3(0f, 0f, angle);
+                int peg = Mathf.FloorToInt(angle / Peg);
+                float speed = t < FastSeconds ? 1f - t / FastSeconds : 0f;
+                if (peg != lastPeg)
+                {
+                    lastPeg = peg;
+                    TDTS.Audio.Sfx.Play("rondo_tick", 0.35f + 0.3f * (1f - speed), 0.06f);
+                }
+                // The pointer flicks back as each peg passes, harder as the wheel slows; the bulbs chase
+                float into = Mathf.Repeat(angle, Peg) / Peg;
+                pointer.localEulerAngles = new Vector3(0f, 0f, -18f * (1f - into) * (0.4f + 0.6f * (1f - speed)));
+                if (rimA != null)
+                {
+                    bool flip = Mathf.FloorToInt(Time.unscaledTime / Mathf.Lerp(0.35f, 0.06f, speed)) % 2 == 0;
+                    rimA.enabled = !flip;
+                    rimB.enabled = flip;
+                }
+                // Lean in as it creeps: the wheel grows a touch and the room gets darker
+                float creep = t < FastSeconds ? 0f : Mathf.Clamp01((t - FastSeconds) / CreepSeconds);
+                group.localScale = Vector3.one * (1f + 0.07f * Smooth(creep));
+                dim.color = new Color(dim.color.r, dim.color.g, dim.color.b, 0.62f + 0.18f * creep);
                 yield return null;
             }
-            wheel.localEulerAngles = new Vector3(0f, 0f, target);
+            face.localEulerAngles = new Vector3(0f, 0f, end);
+            pointer.localEulerAngles = Vector3.zero;
 
-            // What it did to you: compare your hand now with before the spin
+            // Lands: a flash, a thump, the result
+            TDTS.Audio.Sfx.Play("rondo_land", 0.9f);
+            var flash = NewRect("Flash", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject.AddComponent<Image>();
+            flash.color = new Color(1f, 0.95f, 0.85f, still ? 0f : 0.55f);
+            flash.raycastTarget = false;
+            bool peaceful = result == RondoResult.PeacefulDay;
+            foreach (Puppet p in FindObjectsByType<Puppet>(FindObjectsSortMode.None))
+            {
+                p.HoldFace(Puppet.Face.Neutral);
+                if (!peaceful) p.Flinch();
+                p.ShowFace(peaceful ? Puppet.Face.Calm : Puppet.Face.Shocked, 2.8f); // relief, or a gasp
+            }
             List<string> after = view.LocalPlayer?.hand.Select(h => h.FrontName).ToList() ?? new List<string>();
             var lost = new List<string>(before);
             foreach (string a in after) lost.Remove(a);
-            BuildResultBanner(root, result, day, lost);
-
-            yield return new WaitForSeconds(ShowSeconds);
-            for (float t = 1f; t > 0f; t -= Time.deltaTime / 0.4f)
+            RectTransform banner = BuildBanner(root, result, day, lost);
+            Vector2 home = group.anchoredPosition;
+            skip = false;
+            for (float t = 0f; t < HoldSeconds && !(skip && t > 1f); t += Time.unscaledDeltaTime)
             {
-                group.alpha = t;
+                if (!still)
+                {
+                    float shake = t < 0.4f ? (1f - t / 0.4f) * 14f : 0f;
+                    group.anchoredPosition = home + Random.insideUnitCircle * shake;
+                    group.localScale = Vector3.one * (1.07f + (t < 0.25f ? Mathf.Sin(t / 0.25f * Mathf.PI) * 0.05f : 0f));
+                    banner.localScale = Vector3.one * (t < 0.3f ? Mathf.Lerp(1.25f, 1f, Back(t / 0.3f)) : 1f);
+                    if (rimA != null)
+                    {
+                        bool flip = Mathf.FloorToInt(Time.unscaledTime / 0.12f) % 2 == 0; // the bulbs flash for the result
+                        rimA.enabled = !flip;
+                        rimB.enabled = flip;
+                    }
+                }
+                flash.color = new Color(flash.color.r, flash.color.g, flash.color.b, Mathf.MoveTowards(flash.color.a, 0f, Time.unscaledDeltaTime * 2f));
                 yield return null;
             }
-            Destroy(root.gameObject);
+
+            // Back into the wall frame: the small wheel there keeps showing today's result
+            Vector2 to = WallPoint(root, wall, out float toScale);
+            var bannerGroup = banner.gameObject.AddComponent<CanvasGroup>();
+            Vector2 at = group.anchoredPosition;
+            float scaleAt = group.localScale.x;
+            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / (still ? 0.2f : 0.5f))
+            {
+                float k = EaseIn(t);
+                group.anchoredPosition = Vector2.Lerp(at, to, k);
+                group.localScale = Vector3.one * Mathf.Lerp(scaleAt, toScale, k);
+                dim.color = new Color(dim.color.r, dim.color.g, dim.color.b, Mathf.Lerp(0.8f, 0f, t));
+                vignette.color = new Color(1f, 1f, 1f, 1f - t);
+                light.color = new Color(light.color.r, light.color.g, light.color.b, 0.22f * (1f - t));
+                bannerGroup.alpha = 1f - t * 1.6f;
+                yield return null;
+            }
+            Destroy(host);
+            Showing = false;
         }
 
-        private static float SliceStart(int index)
+        /// <summary>Where the wall wheel is, in the overlay's coordinates, and how big it is next to the big one.</summary>
+        private static Vector2 WallPoint(RectTransform overlay, RondoDial wall, out float scale)
         {
-            float start = 0f;
-            for (int i = 0; i < index; i++) start += Slices[i].share;
-            return start;
+            scale = 0.25f;
+            if (wall == null) return new Vector2(0f, 40f);
+            var rect = (RectTransform)wall.transform;
+            Vector2 screen = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(overlay, screen, null, out Vector2 local);
+            Vector2 c0 = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(new Vector3(rect.rect.xMin, 0f, 0f)));
+            Vector2 c1 = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(new Vector3(rect.rect.xMax, 0f, 0f)));
+            float screenWidth = Mathf.Abs(c1.x - c0.x);
+            float perUnit = overlay.rect.width > 0f ? Screen.width / overlay.rect.width : 1f;
+            scale = Mathf.Clamp(screenWidth / perUnit / Size, 0.08f, 0.6f);
+            return local;
         }
 
-        private static float SliceMiddle(int index) => SliceStart(index) + Slices[index].share / 2f;
+        /// <summary>The result: its badge, its name and what it does, and what you lost to it.</summary>
+        private static RectTransform BuildBanner(RectTransform root, RondoResult result, int day, List<string> lost)
+        {
+            Color fill = result == RondoResult.PeacefulDay ? UITheme.Gold : result == RondoResult.DoomsdayClock ? UITheme.DarkRed : UITheme.Orange;
+            Color ink = result == RondoResult.DoomsdayClock ? UITheme.Cream : UITheme.Charcoal;
+            var banner = NewRect("Result", root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-560f, 30f), new Vector2(560f, 210f));
+            banner.localEulerAngles = new Vector3(0f, 0f, -1.2f);
+            var shadow = NewRect("Shadow", banner, Vector2.zero, Vector2.one, new Vector2(8f, -10f), new Vector2(8f, -10f));
+            Rounded(shadow.gameObject.AddComponent<Image>(), UITheme.Charcoal, 14).raycastTarget = false;
+            var faceRect = NewRect("Face", banner, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            Rounded(faceRect.gameObject.AddComponent<Image>(), fill, 14).raycastTarget = false;
+            bool badge = RondoBadge.Create(banner, result, new Vector2(0f, 0.5f), new Vector2(40f, 0f), 230f) != null;
+            float left = badge ? 190f : 36f;
 
-        /// <summary>conic-gradient as stacked radial fills, the last slice first; names at their slice's middle.</summary>
+            var eyebrow = NewText("Eyebrow", banner, 22, FontStyles.Bold, TextAlignmentOptions.Left,
+                new Vector2(0f, 1f), Vector2.one, new Vector2(left, -54f), new Vector2(-30f, -16f));
+            eyebrow.text = $"DAY {day}  ·  THE RONDO LANDS ON";
+            eyebrow.characterSpacing = 10f;
+            eyebrow.color = ink;
+            var name = SundownFonts.UseTitle(NewText("Name", banner, 72, FontStyles.Normal, TextAlignmentOptions.Left,
+                new Vector2(0f, 0f), Vector2.one, new Vector2(left, 56f), new Vector2(-30f, -48f)));
+            name.text = BoardController.RondoName(result).ToUpperInvariant();
+            name.color = ink;
+            var effect = NewText("Effect", banner, 24, FontStyles.Normal, TextAlignmentOptions.Left,
+                Vector2.zero, new Vector2(1f, 0f), new Vector2(left, 14f), new Vector2(-30f, 58f));
+            effect.text = RondoDial.Effect(result) + (lost.Count > 0 ? $"  <b>You lose: {string.Join(", ", lost)}.</b>" : "");
+            effect.color = ink;
+            effect.enableAutoSizing = true;
+            effect.fontSizeMin = 16f;
+            effect.fontSizeMax = 24f;
+            return banner;
+        }
+
         private static void BuildSlices(RectTransform wheel)
         {
-            for (int i = Slices.Length - 1; i >= 0; i--)
+            for (int i = 0; i < Slices.Length; i++)
             {
-                Image slice = Board.Ellipse(wheel, "Slice", 0f, 0f, 420f, 420f, Board.Hex(Slices[i].hex)).GetComponent<Image>();
+                var rect = NewRect("Slice", wheel, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                Image slice = rect.gameObject.AddComponent<Image>();
+                slice.sprite = CircleSprite();
+                slice.color = Board.Hex(Slices[i].hex);
                 slice.type = Image.Type.Filled;
                 slice.fillMethod = Image.FillMethod.Radial360;
                 slice.fillOrigin = (int)Image.Origin360.Top;
                 slice.fillClockwise = true;
-                slice.fillAmount = SliceStart(i) + Slices[i].share;
+                slice.fillAmount = 1f / Slices.Length;
+                rect.localEulerAngles = new Vector3(0f, 0f, -i * Wedge);
+                slice.raycastTarget = false;
             }
             for (int i = 0; i < Slices.Length; i++)
             {
-                float a = SliceMiddle(i) * Mathf.PI * 2f;
-                float cx = 210f + Mathf.Sin(a) * 150f, cy = 210f - Mathf.Cos(a) * 150f;
-                var label = Board.Text(wheel, "Name", Slices[i].name, cx - 50f, cy - 8f, 100f, 16f, 14f, UITheme.Cream, BoardFont.Title,
-                    letterSpacing: 0.5f, align: TextAlignmentOptions.Top, shadow: new Vector2(1f, 1f));
-                label.textWrappingMode = TextWrappingModes.Normal;
+                // the slice's middle is (i + 0.5) wedges clockwise from the top
+                float a = (i + 0.5f) * Wedge * Mathf.Deg2Rad;
+                var label = SundownFonts.UseTitle(NewText("Name", wheel, 30, FontStyles.Normal, TextAlignmentOptions.Center,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-110f, -20f), new Vector2(110f, 20f)));
+                label.text = Slices[i].name;
+                label.color = UITheme.Cream;
+                label.rectTransform.anchoredPosition = new Vector2(Mathf.Sin(a) * 240f, Mathf.Cos(a) * 240f);
+                label.rectTransform.localEulerAngles = new Vector3(0f, 0f, -(i + 0.5f) * Wedge);
             }
         }
 
-        /// <summary>07-3: 340,560, 540 wide, padding 14 20, 4 px border, radius 10, shadow 0 6; icon, caps line, name, effect.</summary>
-        private static void BuildResultBanner(RectTransform root, RondoResult result, int day, List<string> lost)
+        private static Image ArtImage(string name, Transform parent, string sprite, float size)
         {
-            Color fill = result == RondoResult.PeacefulDay ? UITheme.Gold : result == RondoResult.DoomsdayClock ? UITheme.DarkRed : UITheme.Orange;
-            Color ink = result == RondoResult.DoomsdayClock ? UITheme.Cream : UITheme.Charcoal;
-            RectTransform banner = Board.Box(root, "Result", 340f, 560f, 540f, 100f, fill, 10f, UITheme.Charcoal, 4f, shadow: new Vector2(0f, 6f));
-            RectTransform icon = Board.Box(banner, "Icon", 24f, 18f, 64f, 64f, UITheme.Charcoal, 10f);
-            Board.Text(icon, "Symbol", Symbol(result), 0f, 0f, 64f, 64f, 30f, fill, bold: true, align: TextAlignmentOptions.Center);
-            Board.Text(banner, "Label", $"DAY {day} · THE RONDO SAYS", 104f, 16f, 410f, 14f, 11f, ink, bold: true, letterSpacing: 1f);
-            Board.Text(banner, "Name", BoardController.RondoName(result).ToUpperInvariant(), 104f, 33f, 420f, 36f, 34f, ink, BoardFont.Title, letterSpacing: 1f);
-            string you = lost.Count > 0 ? $" You lose: {string.Join(", ", lost)} (front)." : "";
-            Board.Text(banner, "Effect", RondoDial.Effect(result) + you, 104f, 70f, 420f, 18f, 14f, ink).overflowMode = TextOverflowModes.Ellipsis;
-            banner.localScale = Vector3.one * 1.08f;
-            banner.gameObject.AddComponent<StampIn>();
+            var rect = NewRect(name, parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            rect.sizeDelta = new Vector2(size, size);
+            Image image = rect.gameObject.AddComponent<Image>();
+            image.sprite = ArtKit.Get(sprite);
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+            return image;
         }
 
-        private static string Symbol(RondoResult result) => result switch
-        {
-            RondoResult.Purge => "X",
-            RondoResult.TradingOnly => "<>",
-            RondoResult.HungerDisaster => "●",
-            RondoResult.Tornado => "@",
-            RondoResult.DoomsdayClock => "!",
-            RondoResult.Blackout => "●",
-            RondoResult.Outbreak => "+",
-            _ => "~",
-        };
-
-        /// <summary>The banner thumps down from 1.08 to 1.</summary>
-        private class StampIn : MonoBehaviour
-        {
-            private void Update()
-            {
-                transform.localScale = Vector3.MoveTowards(transform.localScale, Vector3.one, Time.deltaTime * 0.5f);
-                if (transform.localScale == Vector3.one) Destroy(this);
-            }
-        }
+        private static float EaseOut(float t) => 1f - Mathf.Pow(1f - Mathf.Clamp01(t), 3f);
+        private static float EaseIn(float t) => Mathf.Pow(Mathf.Clamp01(t), 2.2f);
+        private static float Smooth(float t) { t = Mathf.Clamp01(t); return t * t * (3f - 2f * t); }
+        private static float Back(float t) { const float c = 1.6f; t = Mathf.Clamp01(t); return 1f + (c + 1f) * Mathf.Pow(t - 1f, 3f) + c * Mathf.Pow(t - 1f, 2f); }
     }
 }

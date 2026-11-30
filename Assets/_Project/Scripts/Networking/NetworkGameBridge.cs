@@ -56,8 +56,12 @@ namespace TDTS.Networking
             }
         }
 
+        /// <summary>The spawned bridge on this device (quick chat finds it here).</summary>
+        public static NetworkGameBridge Instance { get; private set; }
+
         public override void OnNetworkSpawn()
         {
+            Instance = this;
             if (IsServer)
             {
                 gm = GameManager.Instance;
@@ -82,6 +86,7 @@ namespace TDTS.Networking
 
         public override void OnNetworkDespawn()
         {
+            if (Instance == this) Instance = null;
             if (IsServer)
             {
                 if (NetworkManager != null) NetworkManager.OnClientDisconnectCallback -= HandleClientLeft;
@@ -187,6 +192,34 @@ namespace TDTS.Networking
         public void PassRpc(RpcParams rpcParams = default)
         {
             if (TrySeat(rpcParams, out PlayerData me)) gm.PassTurn(me);
+        }
+
+        // ---------- Quick chat (lines and faces, UI/QuickChat.cs) ----------
+
+        private readonly Dictionary<int, float> chatReadyAt = new Dictionary<int, float>();
+
+        /// <summary>A client says a quick-chat line (or face); the host checks the cooldown and tells everyone.</summary>
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void ChatRpc(int line, RpcParams rpcParams = default)
+        {
+            if (TrySeat(rpcParams, out PlayerData me)) HostSay(gm.Players.IndexOf(me), line);
+        }
+
+        /// <summary>Host only: shows a line from this seat on every device (2.5 s apart per seat, so nobody floods it).</summary>
+        public void HostSay(int seat, int line)
+        {
+            if (!IsServer || seat < 0 || !TDTS.UI.QuickChat.IsLine(line)) return;
+            if (chatReadyAt.TryGetValue(seat, out float ready) && Time.unscaledTime < ready) return;
+            chatReadyAt[seat] = Time.unscaledTime + 2.5f;
+            ShowChatRpc(seat, line);
+        }
+
+        [Rpc(SendTo.ClientsAndHost)]
+        private void ShowChatRpc(int seat, int line)
+        {
+            IGameView view = GameView.Current;
+            if (view?.Players == null || seat < 0 || seat >= view.Players.Count) return;
+            TDTS.UI.QuickChat.Show(view.Players[seat], line);
         }
 
         private bool TrySeat(RpcParams rpcParams, out PlayerData seat)

@@ -134,10 +134,168 @@ namespace TDTS.UI
         }
 
         /// <summary>A happy little jump (they just got a card).</summary>
-        public void Hop() { if (!GameSettings.ReduceMotion) { Lift(); hopStart = Time.unscaledTime; } }
+        public void Hop()
+        {
+            if (faceRig) ShowFace(Face.Happy, 1f);
+            if (!GameSettings.ReduceMotion) { Lift(); hopStart = Time.unscaledTime; }
+        }
 
         /// <summary>A startled shake with a gasp (they just lost a card).</summary>
-        public void Flinch() { if (!GameSettings.ReduceMotion) { Lift(); flinchStart = Time.unscaledTime; } }
+        public void Flinch()
+        {
+            if (faceRig) ShowFace(Face.Shocked, 0.9f);
+            if (!GameSettings.ReduceMotion) { Lift(); flinchStart = Time.unscaledTime; }
+        }
+
+        // ---------- Faces (Resources/Puppets/Face) ----------
+        // The brows are lifted off the head art so they can move; each eye state and each mouth is its own layer the
+        // size of the head sprite (a skin patch over the drawn eye or mouth, with new linework). See Docs/.../src (face.py,
+        // mouth.py). The neutral face is the head art itself.
+
+        /// <summary>A whole face: which eyes, which mouth, and where the brows go.</summary>
+        public enum Face { Neutral, Thinking, Happy, Laugh, Shocked, Scared, Annoyed, Angry, Calm }
+
+        private static readonly string[] EyeStates = { "closed", "happy", "shocked", "angry" };
+        private static readonly string[] MouthStates = { "smile", "grin", "o", "frown", "shout", "wavy" };
+
+        /// <summary>
+        /// Eyes and mouth ("" = as drawn), then each brow's move: up/down in % of the head's height (negative is up)
+        /// and its turn in degrees (clockwise, as seen with the art facing left).
+        /// </summary>
+        private static (string eyes, string mouth, float farDy, float farDeg, float nearDy, float nearDeg) LookOf(Face face) => face switch
+        {
+            Face.Thinking => ("closed", "", -9f, -10f, 3f, 6f),
+            Face.Happy => ("happy", "smile", -6f, -4f, -6f, 4f),
+            Face.Laugh => ("happy", "grin", -8f, -6f, -8f, 6f),
+            Face.Shocked => ("shocked", "o", -11f, 8f, -11f, -8f),
+            Face.Scared => ("shocked", "wavy", -8f, -14f, -8f, 14f),   // the inner ends up: worried
+            Face.Annoyed => ("angry", "frown", 4f, 12f, 4f, -12f),
+            Face.Angry => ("angry", "shout", 5f, 16f, 5f, -16f),       // the inner ends down
+            Face.Calm => ("closed", "smile", -4f, -2f, -4f, 2f),
+            _ => ("", "", 0f, 0f, 0f, 0f),
+        };
+
+        // Each brow's centre on its head sprite (x, y from the bottom), from brows.json; C1's near brow is under his fringe
+        private static Vector2? BrowCentre(string key, bool far) => (key, far) switch
+        {
+            ("c1", true) => new Vector2(0.2373f, 0.5753f),
+            ("c2", true) => new Vector2(0.2625f, 0.5101f), ("c2", false) => new Vector2(0.5485f, 0.5162f),
+            ("c3", true) => new Vector2(0.1566f, 0.5627f), ("c3", false) => new Vector2(0.4466f, 0.5731f),
+            ("c4", true) => new Vector2(0.2902f, 0.5405f), ("c4", false) => new Vector2(0.5018f, 0.5150f),
+            ("c5", true) => new Vector2(0.1366f, 0.6369f), ("c5", false) => new Vector2(0.4912f, 0.6290f),
+            ("c6", true) => new Vector2(0.2784f, 0.4862f), ("c6", false) => new Vector2(0.5621f, 0.4659f),
+            _ => null,
+        };
+
+        private readonly System.Collections.Generic.Dictionary<string, GameObject> eyeLayers = new System.Collections.Generic.Dictionary<string, GameObject>();
+        private readonly System.Collections.Generic.Dictionary<string, GameObject> mouthLayers = new System.Collections.Generic.Dictionary<string, GameObject>();
+        private RectTransform browFar, browNear;
+        private Vector2 browFarNow, browNearNow; // (dy %, degrees) as shown
+        private bool faceRig;
+        private Face face = Face.Neutral, held = Face.Neutral;
+        private float faceStart, faceUntil, nextIdleFace;
+
+        /// <summary>True when this character has the face layers (the team's cast with Resources/Puppets/Face).</summary>
+        public bool HasFace => faceRig;
+
+        /// <summary>Pulls a face for a while (quick chat, reactions). It pops a little past and settles, then goes back.</summary>
+        public void ShowFace(Face f, float seconds = 2.5f)
+        {
+            face = f;
+            faceStart = Time.unscaledTime;
+            faceUntil = faceStart + seconds;
+        }
+
+        /// <summary>A face that stays until changed (the Rondo: scared while it spins). Neutral lets go.</summary>
+        public void HoldFace(Face f)
+        {
+            if (held != f) faceStart = Time.unscaledTime;
+            held = f;
+        }
+
+        private void BuildFace(Variant v)
+        {
+            foreach (string s in EyeStates)
+            {
+                GameObject layer = FaceLayer("Eyes_" + s, $"{v.key}_eyes_{s}");
+                if (layer != null) eyeLayers[s] = layer;
+            }
+            foreach (string s in MouthStates)
+            {
+                GameObject layer = FaceLayer("Mouth_" + s, $"{v.key}_mouth_{s}");
+                if (layer != null) mouthLayers[s] = layer;
+            }
+            browFar = BrowLayer(v, true);
+            browNear = BrowLayer(v, false);
+            faceRig = eyeLayers.ContainsKey("closed") && (browFar != null || browNear != null);
+            if (browFar != null) browFar.gameObject.SetActive(true);
+            if (browNear != null) browNear.gameObject.SetActive(true);
+            nextIdleFace = Time.unscaledTime + Random.Range(8f, 20f);
+        }
+
+        private GameObject FaceLayer(string name, string sprite)
+        {
+            Sprite art = Resources.Load<Sprite>("Puppets/Face/" + sprite);
+            if (art == null) return null;
+            var rect = NewRect(name, head, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            Image image = rect.gameObject.AddComponent<Image>();
+            image.sprite = art;
+            image.raycastTarget = false;
+            rect.gameObject.SetActive(false);
+            return rect.gameObject;
+        }
+
+        /// <summary>A brow: a head-sized layer that turns about the brow's own centre.</summary>
+        private RectTransform BrowLayer(Variant v, bool far)
+        {
+            Vector2? centre = BrowCentre(v.key, far);
+            GameObject layer = centre.HasValue ? FaceLayer(far ? "BrowFar" : "BrowNear", $"{v.key}_brow_{(far ? "far" : "near")}") : null;
+            if (layer == null) return null;
+            var rect = (RectTransform)layer.transform;
+            rect.pivot = centre.Value;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            return rect;
+        }
+
+        /// <summary>Shows the face's eyes, mouth and brows; blinks use the drawn closed eye; scared trembles.</summary>
+        private void UpdateFace(float t, bool still, bool blinking)
+        {
+            Face f = t < faceUntil ? face : held;
+            var look = LookOf(f);
+            string eyes = look.eyes;
+            if (EyesClosed) eyes = "closed";
+            else if (blinking && eyes != "happy" && eyes != "closed") eyes = "closed";
+            foreach (var pair in eyeLayers) pair.Value.SetActive(pair.Key == eyes);
+            foreach (var pair in mouthLayers) pair.Value.SetActive(pair.Key == look.mouth);
+
+            // Brows pop 25% past their mark in 0.18 s, then settle
+            float since = t - faceStart;
+            float pop = f == Face.Neutral ? 1f : since < 0.18f ? Mathf.Lerp(1f, 1.25f, since / 0.18f) : Mathf.Lerp(1.25f, 1f, Mathf.Clamp01((since - 0.18f) / 0.17f));
+            float k = still ? 1f : 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime);
+            browFarNow = Vector2.Lerp(browFarNow, new Vector2(look.farDy, look.farDeg) * pop, k);
+            browNearNow = Vector2.Lerp(browNearNow, new Vector2(look.nearDy, look.nearDeg) * pop, k);
+            float lift = blinking && !still ? -1.5f : 0f; // a little brow lift with each blink, so the face never freezes
+            PlaceBrow(browFar, browFarNow + new Vector2(lift, 0f));
+            PlaceBrow(browNear, browNearNow + new Vector2(lift, 0f));
+
+            if (f == Face.Scared && !still)
+                head.anchoredPosition += new Vector2(Mathf.Sin(t * 47f) * 0.004f * root.rect.height, 0f);
+
+            // Now and then a small idle face, so nobody sits frozen
+            if (!still && !EyesClosed && held == Face.Neutral && t >= faceUntil && t >= nextIdleFace)
+            {
+                Face[] idle = { Face.Thinking, Face.Happy, Face.Calm, Face.Thinking };
+                ShowFace(idle[Random.Range(0, idle.Length)], Random.Range(1.1f, 1.8f));
+                nextIdleFace = t + Random.Range(14f, 28f);
+            }
+        }
+
+        private void PlaceBrow(RectTransform brow, Vector2 move)
+        {
+            if (brow == null) return;
+            brow.anchoredPosition = new Vector2(0f, -move.x * head.rect.height / 100f);
+            brow.localEulerAngles = new Vector3(0f, 0f, -move.y);
+        }
 
         // The puppet's own spot, noted when a hop or flinch starts (something else may have placed it)
         private void Lift()
@@ -293,6 +451,7 @@ namespace TDTS.UI
 
             lidLeft = Lid(head, v.eyeLeft, v.skin);
             lidRight = Lid(head, v.eyeRight, v.skin);
+            BuildFace(v);
 
             nextBlink = Time.unscaledTime + Random.Range(1.5f, 4f);
             nextWatch = Time.unscaledTime + Random.Range(10f, 18f);
@@ -400,9 +559,18 @@ namespace TDTS.UI
                 blinkUntil = t + 0.12f;
                 nextBlink = t + Random.Range(2f, 5f);
             }
-            bool closed = EyesClosed || t < blinkUntil || gasp > 0.6f;
-            lidLeft.SetActive(closed);
-            lidRight.SetActive(closed);
+            if (faceRig)
+            {
+                lidLeft.SetActive(false);
+                lidRight.SetActive(false);
+                UpdateFace(t, still, t < blinkUntil);
+            }
+            else
+            {
+                bool closed = EyesClosed || t < blinkUntil || gasp > 0.6f;
+                lidLeft.SetActive(closed);
+                lidRight.SetActive(closed);
+            }
 
             // The head tilts toward whoever is playing (or the pointer), and wobbles on their own turn
             float look = 0f;

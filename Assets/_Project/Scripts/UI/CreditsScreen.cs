@@ -40,12 +40,19 @@ namespace TDTS.UI
         private const string MadeWith =
             "<size=120%><b>TEN DAYS TO SUNDOWN</b></size>\n" +
             "<color=#C9BBA6>a game by VARTCADE STUDIO · BSIT 3-4</color>\n\n" +
-            "<color=#E5A836>MADE WITH</color>\n" +
-            "Unity 6 · Unity Multiplayer Services and Relay\n\n" +
+            "<color=#E5A836>ILLUSTRATIONS</color>\n" +
+            "Andrea Marie Barros · Rex Jean Villa · Rico Lyndon Cuevas\n\n" +
+            "<color=#E5A836>ONLINE</color>\n" +
+            "Unity Multiplayer Services and Relay\n\n" +
             "<color=#E5A836>MUSIC</color>\n" +
             "Played on the GeneralUser GS soundfont by S. Christian Collins\n\n" +
             "<color=#E5A836>FONTS</color>\n" +
             "Anton (SIL Open Font License) · Roboto (Apache License 2.0) · Special Elite (Apache License 2.0)";
+
+        // At the very end: every tool the team used (Dec 1)
+        private const string Tools =
+            "<color=#E5A836>TOOLS WE USED</color>\n" +
+            "CapCut · Unity · Krita · Procreate · ibisPaint · Claude · GitHub";
 
         private const float CardW = 330f, CardH = 440f, PhotoSize = 300f, RowGap = 40f;
         private static readonly float[] Tilts = { -2.5f, 1.8f, -1.2f, 2.6f, 1.4f, -2.2f, 2.4f, -1.6f };
@@ -116,11 +123,11 @@ namespace TDTS.UI
 
             // The game and what it was made with
             var made = NewText("MadeWith", content, 28, FontStyles.Normal, TextAlignmentOptions.Top,
-                new Vector2(0f, 1f), Vector2.one, new Vector2(80f, -(y + 420f)), new Vector2(-80f, -y));
+                new Vector2(0f, 1f), Vector2.one, new Vector2(80f, -(y + 500f)), new Vector2(-80f, -y));
             made.text = MadeWith;
             made.color = UITheme.Cream;
             made.lineSpacing = 6f;
-            y += 440f;
+            y += 520f;
 
             // The group photo, then the sign-off
             Sprite group = ArtKit.Get("Credits/team");
@@ -137,6 +144,13 @@ namespace TDTS.UI
                 photo.localEulerAngles = new Vector3(0f, 0f, -1.5f);
                 y += 700f;
             }
+            var tools = NewText("Tools", content, 30, FontStyles.Normal, TextAlignmentOptions.Top,
+                new Vector2(0f, 1f), Vector2.one, new Vector2(80f, -(y + 110f)), new Vector2(-80f, -y));
+            tools.text = Tools;
+            tools.color = UITheme.Cream;
+            tools.lineSpacing = 8f;
+            y += 130f;
+
             var thanks = SundownFonts.Poster(NewText("Thanks", content, 54, FontStyles.Normal, TextAlignmentOptions.Center,
                 new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -(y + 90f)), new Vector2(0f, -y)));
             thanks.text = "THANK YOU FOR PLAYING";

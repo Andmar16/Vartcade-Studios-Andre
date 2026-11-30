@@ -37,6 +37,15 @@ namespace TDTS.UI
         private float spinFrom, spinTo, spinStartedAt;
         private RondoResult? landed;
 
+        /// <summary>The small wheel's turn now (the full-screen event starts from it and lands back on it).</summary>
+        public float WheelAngle => wheel != null ? wheel.localEulerAngles.z : 0f;
+
+        // In the room the full-screen event (RondoOverlay) makes the sounds, so the wall wheel spins quietly
+        private static void Play(string name, float volume, float jitter = 0.04f)
+        {
+            if (TableRoom.Current == null) TDTS.Audio.Sfx.Play(name, volume, jitter);
+        }
+
         /// <summary>The wheel is still spinning. Its banner, named "RondoBanner", follows straight after.</summary>
         public bool IsAnnouncing => spinning;
 
@@ -296,7 +305,7 @@ namespace TDTS.UI
             spinStartedAt = Time.time;
             spinning = true;
             lastPeg = Mathf.FloorToInt(current / 22.5f);
-            TDTS.Audio.Sfx.Play("rondo_spin", 0.6f);
+            Play("rondo_spin", 0.6f);
             landed = result;
             cover.SetActive(false);
             chip.SetActive(true);
@@ -324,7 +333,7 @@ namespace TDTS.UI
             if (peg16 != lastPeg)
             {
                 lastPeg = peg16;
-                TDTS.Audio.Sfx.Play("rondo_tick", 0.55f - 0.2f * t, 0.06f);
+                Play("rondo_tick", 0.55f - 0.2f * t, 0.06f);
             }
             if (art)
             {
@@ -336,7 +345,7 @@ namespace TDTS.UI
             if (art) pointerArt.localEulerAngles = Vector3.zero;
 
             spinning = false;
-            TDTS.Audio.Sfx.Play("rondo_land", 0.8f);
+            Play("rondo_land", 0.8f);
             Land(landed.Value);
             // In the wireframe room the big overlay (RondoOverlay, board 07) announces it
             if (TableRoom.Current == null) StartCoroutine(Announce(landed.Value));

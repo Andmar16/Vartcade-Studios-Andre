@@ -23,6 +23,13 @@ namespace TDTS.Managers
             }
         }
 
+        /// <summary>Show other players' quick-chat bubbles (Settings > Quick chat). Your own always show.</summary>
+        public static bool ShowChat
+        {
+            get => PlayerPrefs.GetInt("settings.chat", 1) == 1;
+            set => PlayerPrefs.SetInt("settings.chat", value ? 1 : 0);
+        }
+
         /// <summary>Sound effects and ambience level (Settings > Sound), applied under the master Volume.</summary>
         public static float SoundVolume
         {

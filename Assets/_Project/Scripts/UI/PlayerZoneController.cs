@@ -69,6 +69,9 @@ namespace TDTS.UI
 
         private PlayerData GetPlayer() => GameView.Current.GetPlayerAfterLocal(seatsAfterYou);
 
+        /// <summary>Their character at the table (null without the room).</summary>
+        public Puppet Seated => puppet;
+
         /// <summary>The opponent sitting at this zone.</summary>
         public PlayerData Player => GameView.Current?.GetPlayerAfterLocal(seatsAfterYou);
 

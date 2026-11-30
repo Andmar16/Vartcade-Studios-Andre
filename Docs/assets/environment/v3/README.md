@@ -229,3 +229,30 @@ the profile screen and the portrait agree. An old "TDTS.Look" pick moves into th
 right wall frame, where Option B's end seats were. In a game, 4 or 5 opponents now sit along the back edge, a bit
 smaller (`TableRoom.GameSeatX`); the lobby's waiting room still shows Option B. The beta's emote wheel and centred
 Rondo spin are still in; they will be replaced by the approved quick-chat wheel and the full-screen Rondo event.
+
+## Faces, quick chat, the full-screen Rondo, frames on the results (Dec 1, late)
+
+**Faces.** The heads in `Resources/Puppets` no longer have painted brows; `Puppets/Face/` holds each character's brows
+(far and near), four eye states (closed, happy, shocked, angry) and six mouths (smile, grin, o, frown, shout, wavy),
+each the size of the head sprite. `Puppet.Face` combines them into nine faces: Neutral, Thinking, Happy, Laugh, Shocked,
+Scared, Annoyed, Angry, Calm. Brows turn about their own centres and pop 25% past their mark before settling. Blinks use
+the drawn closed eye. A hop shows Happy, a flinch Shocked; every 14-28 s a character pulls a small idle face.
+Generators: `src/face.py` (brows, eyes) and `src/mouth.py` (mouths; centres read off a gridded close-up of each head).
+
+**Quick chat** (`UI/QuickChat.cs`). Tab, the CHAT button next to your portrait, or a tap on your portrait opens a wheel:
+Trade?, Deal!, No deal., Your turn!, Hurry up!, Nice move!, Uh-oh!, Good game! (keys 1-8), and four faces in the middle
+(Haha!, Whoa!, Grr..., Hmm...). The speaker's character pulls the matching face and a bubble pops over their head.
+3 s between your lines; the host allows one line per seat every 2.5 s (`NetworkGameBridge.ChatRpc / HostSay`).
+Settings > Quick chat > Hide turns off other players' bubbles. It replaces the beta's emote chips and wheel.
+
+**The Rondo, full screen** (`UI/RondoOverlay.cs`). The wall wheel pops out to the middle over everything, the room
+dims, it spins with a click per peg, creeps through the last wedge and a half, teeters on the last peg and tips over;
+a flash, a shake and the result banner. Everyone looks scared while it spins, then shocked (and flinches) or calm on a
+Peaceful Day. Tap to move on; it shrinks back into the wall frame, which keeps today's result and covers no cards.
+The wall wheel spins quietly in the room so the clicks aren't doubled.
+
+**Frames on the results.** The count shows each player in their own mirror frame from the shop, and in the bunker each
+winner stands in front of their frame hung on the wall, so everyone sees the frame they picked.
+
+**Credits.** Illustrations: Andrea Marie Barros, Rex Jean Villa, Rico Lyndon Cuevas. Tools we used: CapCut, Unity, Krita,
+Procreate, ibisPaint, Claude, GitHub.
