@@ -370,12 +370,24 @@ namespace TDTS.UI
         /// <summary>Seats a puppet for the opponent this many seats after you, behind the table.</summary>
         public Puppet SeatPuppet(int seatsAfterYou, int seatNumber) => SeatPuppet(SpotFor(seatsAfterYou, Opponents), seatNumber);
 
+        /// <summary>
+        /// Where a seat's cut-out stands, in 1920 x 1080 reference pixels: centre x, feet y (from the top),
+        /// height, and whether it faces right. The lobby's waiting room uses this to seat people the same way.
+        /// </summary>
+        public static void SpotPose(Spot spot, out float x, out float feet, out float height, out bool faceRight)
+        {
+            x = SpotX(spot);
+            feet = SpotFeet(spot);
+            height = SpotHeight(spot);
+            faceRight = SpotFacesRight(spot);
+        }
+
         /// <summary>Seats a puppet at a spot. Every seat is behind the table; the table's corners cover the end seats' laps.</summary>
-        public Puppet SeatPuppet(Spot spot, int seatNumber)
+        public Puppet SeatPuppet(Spot spot, int seatNumber, int look = -1)
         {
             float x = SpotX(spot) / 1920f;
             float feet = SpotFeet(spot);
-            Puppet puppet = Puppet.Create(seats, new Vector2(x, 1f - feet / 1080f), seatNumber, SpotHeight(spot), seatNumber % 2 == 0, SpotFacesRight(spot));
+            Puppet puppet = Puppet.Create(seats, new Vector2(x, 1f - feet / 1080f), seatNumber, SpotHeight(spot), seatNumber % 2 == 0, SpotFacesRight(spot), look);
             if (ArtRoom && spot != Spot.BackMid) puppet.Turn(1f); // side seats are turned a little toward the middle
             return puppet;
         }

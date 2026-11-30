@@ -10,8 +10,10 @@ namespace TDTS.UI
 {
     /// <summary>
     /// Online lobby: pick a name, host a table or join one by its code, see who has sat down,
-    /// and (host only) start the game for everyone. Seats nobody takes are played by bots.
+    /// press READY, and (host only) start the game once everyone is ready. Seats nobody takes are played by bots.
     /// Builds its own UI at runtime: drop it on an empty GameObject and press Play.
+    /// With the v3.4 art present (Resources/Lobby) it hands over to <see cref="LobbyV3"/>: the corkboard of
+    /// public tables and the waiting room at the table. This older layout stays as the fallback.
     /// </summary>
     public class LobbyController : MonoBehaviour
     {
@@ -44,6 +46,8 @@ namespace TDTS.UI
         private TextMeshProUGUI waitingText;
         private Button startButton;
         private TextMeshProUGUI startLabel;
+        private Button readyButton;
+        private TextMeshProUGUI readyLabel;
         private readonly List<Button> joinButtons = new List<Button>();
         private readonly List<SeatRow> seatRows = new List<SeatRow>();
 
@@ -61,6 +65,13 @@ namespace TDTS.UI
 
         private void Start()
         {
+            if (LobbyV3.Available)
+            {
+                gameObject.AddComponent<LobbyV3>().Init(mainMenuSceneName);
+                enabled = false;
+                return;
+            }
+
             sessions = SessionManager.GetOrCreate();
             sessions.OnSessionChanged += Refresh;
             sessions.OnStatus += ShowStatus;
@@ -135,6 +146,15 @@ namespace TDTS.UI
             SceneManager.LoadScene(offlineGameSceneName);
         }
 
+        private async void ToggleReady()
+        {
+            if (busy || !sessions.InSession) return;
+            bool meReady = sessions.GetSeats().Exists(s => s.isYou && s.ready);
+            SetBusy(true);
+            await sessions.SetReadyAsync(!meReady);
+            SetBusy(false);
+        }
+
         private void CopyCode()
         {
             GUIUtility.systemCopyBuffer = sessions.JoinCode;
@@ -201,8 +221,14 @@ namespace TDTS.UI
             }
 
             startButton.gameObject.SetActive(sessions.IsHost);
-            waitingText.gameObject.SetActive(!sessions.IsHost);
-            startLabel.text = bots > 0 ? $"Start game  <size=75%>({seats.Count} + {bots} bot{(bots == 1 ? "" : "s")})</size>" : "Start game";
+            waitingText.gameObject.SetActive(false);
+            readyButton.gameObject.SetActive(!sessions.IsHost);
+            bool everyone = sessions.EveryoneReady;
+            startButton.interactable = everyone;
+            startLabel.text = !everyone ? "Waiting for READY..."
+                : bots > 0 ? $"Start game  <size=75%>({seats.Count} + {bots} bot{(bots == 1 ? "" : "s")})</size>" : "Start game";
+            bool meReady = seats.Exists(s => s.isYou && s.ready);
+            readyLabel.text = meReady ? "Ready  <size=70%>(tap to undo)</size>" : "I'm ready";
         }
 
         private static readonly string[] FlavorLines =
@@ -321,6 +347,10 @@ namespace TDTS.UI
                 startButton = MakeButton(r, "Start game", UITheme.Brick, () => sessions.StartGame(), 28);
                 startButton.GetComponent<LayoutElement>().flexibleWidth = 2.4f;
                 startLabel = startButton.GetComponentInChildren<TextMeshProUGUI>();
+
+                readyButton = MakeButton(r, "I'm ready", UITheme.TealDark, ToggleReady, 28);
+                readyButton.GetComponent<LayoutElement>().flexibleWidth = 2.4f;
+                readyLabel = readyButton.GetComponentInChildren<TextMeshProUGUI>();
 
                 var waitRect = NewRect("Waiting", r, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
                 waitRect.gameObject.AddComponent<LayoutElement>().flexibleWidth = 2.4f;

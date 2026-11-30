@@ -148,7 +148,8 @@ namespace TDTS.UI
             // Seated behind the table in the room (wireframe 03-2); a small bust if there's no room
             if (TableRoom.Current != null)
             {
-                puppet = TableRoom.Current.SeatPuppet(spot, seat);
+                PlayerData who = GetPlayer();
+                puppet = TableRoom.Current.SeatPuppet(spot, seat, who != null ? PlayerLook.For(who.playerName) : -1);
                 return;
             }
             if (puppetWindow == null) return;

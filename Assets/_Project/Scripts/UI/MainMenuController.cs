@@ -305,7 +305,7 @@ namespace TDTS.UI
             var frame = NewRect("Mirror", mirror, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -720f), Vector2.zero);
             var back = ArtKit.Full(frame, "Glass", ArtKit.Get("UI3/mirror_back"));
             back.gameObject.AddComponent<Mask>().showMaskGraphic = true;
-            Puppet you = Puppet.Create(back.transform, new Vector2(0.5f, (720f - 665f) / 720f), 1, 470f);
+            Puppet you = Puppet.Create(back.transform, new Vector2(0.5f, (720f - 665f) / 720f), 1, 470f, false, false, PlayerLook.Saved);
             if (you != null)
             {
                 foreach (Graphic g in you.GetComponentsInChildren<Graphic>()) g.color = Color.Lerp(g.color, new Color(0.75f, 0.85f, 0.88f, g.color.a), 0.12f);

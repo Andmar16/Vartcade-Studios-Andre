@@ -82,3 +82,31 @@ Option B was picked over A (one long back row, `six_players_A_not_picked.jpg`).
 - **To check in Unity:** the right end seat sits close to the action buttons and the Rondo wheel; the end zones'
   card rows at 150 px tall; 4- and 5-player games, not just 6.
 - Mockups: `src/six.py` (room) and `src/six_board.py` (HUD on top).
+
+## Lobby v3.4 (Nov 30): open bunkers and the waiting room
+
+![Lobby 1](renders/lobby/lobby1_open_bunkers.png)
+![Lobby 2](renders/lobby/lobby2_waiting_room.png)
+
+Decisions (Andre, Nov 30): English labels; every table is named **Bunker ni (host)**; full and started tables are hidden;
+players can customize while waiting; guests must press **READY** before the host can start.
+
+- **Open bunkers** (`LobbyV3`, browse): public tables are paper notices on a corkboard over the street, 3 per page plus an
+  *Open a table* notice (Public = listed on the board, Private = code only; both get a code). Each notice shows
+  *Bunker ni (host)*, *Host: (name)*, six seat dots and **3/6 PLAYERS**; tap the notice or JOIN. Bottom bar: name,
+  *Have a code?* + JOIN, REFRESH. The list refreshes every 6 s (the service rate-limits queries).
+- **Waiting room** (`LobbyV3`, wait): the real table (`RoomV3`), everyone else seated on the 6-seat layout
+  (`TableRoom.SpotFor(k, 5)`), name tags with HOST / READY / NOT READY, open spots say a bot plays them. Invite code on
+  the tag + COPY. Guests: **I'M READY** (tap again to undo). Host: **START GAME** unlocks when every guest is ready
+  (`SessionManager.EveryoneReady`; `StartGame` also refuses otherwise). **CUSTOMIZE** opens the mirror: pick one of the
+  six characters; outfit slots are locked until the shop.
+- **Look in game:** your pick is saved (`PlayerLook.Saved`) and shared as the player property `look`; puppets at the
+  table and in the main-menu mirror use it. Bots and players who haven't picked keep their seat's character, so a bot
+  can share a character with a player (fix later if it matters).
+- **Code:** `SessionManager` (public/private, `FindOpenTablesAsync`, `JoinTableAsync`, `SetReadyAsync`, `SetLookAsync`),
+  `LobbyV3.cs`, `PlayerLook.cs`, `Puppet.Create(..., look)`, `TableRoom.SpotPose`. `LobbyController` hands over to
+  `LobbyV3` when `Resources/Lobby` exists; its old layout (fallback) also got a READY button.
+- **Art:** `Resources/Lobby` (corkboard, notice_1-3, notice_new, sign, code_tag, btn_join). Sources: `src/lobby.py`,
+  `src/lobby_board.py`.
+- **To check in Unity:** compile; two devices (Multiplayer Play Mode): public table appears on the other's board within
+  ~6 s, join by tapping, READY gating, look shows on both; private table never appears on the board; join by code.

@@ -12,9 +12,11 @@ using UnityEngine.SceneManagement;
 namespace TDTS.Networking
 {
     /// <summary>
-    /// Online play, one device per player (spec C1). Signs in to Unity Gaming Services, hosts or joins
-    /// a session by its short join code (Relay, so no port forwarding), and lets the host start the game
-    /// for everyone. Lives across scenes; created on demand by the Lobby.
+    /// Online play, one device per player (spec C1). Signs in to Unity Gaming Services, hosts a table
+    /// (public: listed for anyone to find; private: code only), finds open public tables, joins by code or
+    /// by picking a table, and lets the host start the game once everyone is ready (Relay, so no port
+    /// forwarding). Each player shares their name, their chosen look and whether they're ready.
+    /// Lives across scenes; created on demand by the Lobby.
     /// </summary>
     public class SessionManager : MonoBehaviour
     {
@@ -23,6 +25,9 @@ namespace TDTS.Networking
         public const int MinPlayers = 4; // empty seats are filled by bots
         public const int MaxPlayers = 6;
         private const string NameKey = "name";
+        private const string LookKey = "look";   // which of the six characters (PlayerLook)
+        private const string ReadyKey = "ready"; // "1" once the player presses READY
+        public const string TablePrefix = "Bunker ni ";
         private const string PlayerNamePref = "TDTS.PlayerName";
 
         [SerializeField] private string gameSceneName = "Game";
@@ -35,6 +40,9 @@ namespace TDTS.Networking
         public bool IsHost => session != null && session.IsHost;
         public string JoinCode => session?.Code ?? "";
         public string LocalPlayerId => session?.CurrentPlayer?.Id;
+        /// <summary>"Bunker ni (host)". Every table is named after its host.</summary>
+        public string TableName => session?.Name ?? "";
+        public bool IsPublic => session != null && !session.IsPrivate;
 
         /// <summary>Fires whenever the player list, host or code changes.</summary>
         public event Action OnSessionChanged;
@@ -116,18 +124,24 @@ namespace TDTS.Networking
 
         // ---------- Host / join / leave ----------
 
-        public async Task<bool> HostAsync(string playerName)
+        /// <summary>
+        /// Opens a table named "Bunker ni (your name)". Public tables are listed for anyone to find and join;
+        /// private ones are join-by-code only. Both get a code, so friends can always join by code.
+        /// </summary>
+        public async Task<bool> HostAsync(string playerName, bool isPublic = false)
         {
-            return await Run("Creating a table...", async () =>
+            return await Run("Opening a table...", async () =>
             {
                 var options = new SessionOptions
                 {
+                    Name = TablePrefix + CleanName(playerName),
                     MaxPlayers = MaxPlayers,
-                    IsPrivate = true, // join by code only
-                    PlayerProperties = NameProperty(playerName),
+                    IsPrivate = !isPublic,
+                    PlayerProperties = MyProperties(playerName),
                 }.WithRelayNetwork();
                 Attach(await MultiplayerService.Instance.CreateSessionAsync(options));
-                Status($"Table open. Share the code {session.Code} with your group.");
+                Status(isPublic ? $"Your table is on the board. Friends can also use the code {session.Code}."
+                                : $"Private table open. Share the code {session.Code} with your group.");
             }, playerName);
         }
 
@@ -142,11 +156,98 @@ namespace TDTS.Networking
 
             return await Run($"Joining {code}...", async () =>
             {
-                var options = new JoinSessionOptions { PlayerProperties = NameProperty(playerName) };
+                var options = new JoinSessionOptions { PlayerProperties = MyProperties(playerName) };
                 Attach(await MultiplayerService.Instance.JoinSessionByCodeAsync(code, options));
-                Status("Joined. Waiting for the host to start.");
+                Status("You're in. Press READY when you're set.");
             }, playerName);
         }
+
+        /// <summary>Joins a public table picked from the board.</summary>
+        public async Task<bool> JoinTableAsync(TableInfo table, string playerName)
+        {
+            return await Run($"Joining {table.name}...", async () =>
+            {
+                var options = new JoinSessionOptions { PlayerProperties = MyProperties(playerName) };
+                Attach(await MultiplayerService.Instance.JoinSessionByIdAsync(table.id, options));
+                Status("You're in. Press READY when you're set.");
+            }, playerName);
+        }
+
+        // ---------- Public tables ----------
+
+        /// <summary>An open public table, as shown on the lobby board.</summary>
+        public struct TableInfo
+        {
+            public string id;
+            public string name;      // "Bunker ni Marco"
+            public string host;      // "Marco"
+            public int players;      // already seated
+            public int maxPlayers;
+            public DateTime created;
+        }
+
+        /// <summary>
+        /// Public tables that haven't started and still have a seat. Full and started tables are hidden.
+        /// The service limits how often this may be called: the board asks every few seconds at most.
+        /// </summary>
+        public async Task<List<TableInfo>> FindOpenTablesAsync()
+        {
+            var tables = new List<TableInfo>();
+            try
+            {
+                await SignInAsync();
+                QuerySessionsResults results = await MultiplayerService.Instance.QuerySessionsAsync(new QuerySessionsOptions { Count = 40 });
+                foreach (ISessionInfo info in results.Sessions)
+                {
+                    if (info == null || info.IsLocked || info.AvailableSlots <= 0) continue;
+                    string name = string.IsNullOrWhiteSpace(info.Name) ? "Bunker" : info.Name.Trim();
+                    tables.Add(new TableInfo
+                    {
+                        id = info.Id,
+                        name = name,
+                        host = name.StartsWith(TablePrefix) ? name.Substring(TablePrefix.Length) : "",
+                        players = info.MaxPlayers - info.AvailableSlots,
+                        maxPlayers = info.MaxPlayers,
+                        created = info.Created,
+                    });
+                }
+                tables.Sort((a, b) => b.created.CompareTo(a.created)); // newest first
+            }
+            catch (Exception e)
+            {
+                if (signIn != null && signIn.IsFaulted) signIn = null;
+                Debug.LogWarning($"[Session] Couldn't list tables: {e.Message}");
+                Status(Explain(e));
+            }
+            return tables;
+        }
+
+        // ---------- Ready and look ----------
+
+        /// <summary>Guests press READY; the host can start once every guest is ready.</summary>
+        public async Task SetReadyAsync(bool ready) => await SaveMine(ReadyKey, ready ? "1" : "0");
+
+        /// <summary>Shares which character you picked, so everyone sees your puppet.</summary>
+        public async Task SetLookAsync(int look) => await SaveMine(LookKey, look.ToString());
+
+        private async Task SaveMine(string key, string value)
+        {
+            if (session?.CurrentPlayer == null) return;
+            try
+            {
+                session.CurrentPlayer.SetProperty(key, new PlayerProperty(value, VisibilityPropertyOptions.Member));
+                await session.SaveCurrentPlayerDataAsync();
+                OnSessionChanged?.Invoke();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[Session] Couldn't save {key}: {e.Message}");
+                Status("Couldn't reach the table. Try again.");
+            }
+        }
+
+        /// <summary>True when every guest has pressed READY (the host starts the game, so counts as ready).</summary>
+        public bool EveryoneReady => GetSeats().TrueForAll(s => s.isHost || s.ready);
 
         public async Task LeaveAsync()
         {
@@ -166,6 +267,11 @@ namespace TDTS.Networking
         public async void StartGame()
         {
             if (!IsHost) return;
+            if (!EveryoneReady)
+            {
+                Status("Wait until everyone is ready.");
+                return;
+            }
 
             try
             {
@@ -200,6 +306,8 @@ namespace TDTS.Networking
             public string name;
             public bool isHost;
             public bool isYou;
+            public bool ready;
+            public int look; // PlayerLook index, or -1 if they haven't picked
         }
 
         /// <summary>Everyone at the table in join order, which is the same on every device.</summary>
@@ -226,6 +334,8 @@ namespace TDTS.Networking
                     name = unique,
                     isHost = player.Id == session.Host,
                     isYou = player.Id == LocalPlayerId,
+                    ready = Prop(player, ReadyKey) == "1",
+                    look = int.TryParse(Prop(player, LookKey), out int look) ? look : -1,
                 });
             }
             return seats;
@@ -258,13 +368,23 @@ namespace TDTS.Networking
             }
         }
 
-        private static Dictionary<string, PlayerProperty> NameProperty(string playerName)
+        private static string CleanName(string playerName)
         {
             string name = string.IsNullOrWhiteSpace(playerName) ? "Player" : playerName.Trim();
-            if (name.Length > 16) name = name.Substring(0, 16);
+            return name.Length > 16 ? name.Substring(0, 16) : name;
+        }
+
+        private static string Prop(IReadOnlyPlayer player, string key)
+            => player.Properties != null && player.Properties.TryGetValue(key, out PlayerProperty p) ? p.Value : "";
+
+        /// <summary>What everyone at the table can see about you: name, chosen look, not ready yet.</summary>
+        private static Dictionary<string, PlayerProperty> MyProperties(string playerName)
+        {
             return new Dictionary<string, PlayerProperty>
             {
-                { NameKey, new PlayerProperty(name, VisibilityPropertyOptions.Member) },
+                { NameKey, new PlayerProperty(CleanName(playerName), VisibilityPropertyOptions.Member) },
+                { LookKey, new PlayerProperty(TDTS.UI.PlayerLook.Saved.ToString(), VisibilityPropertyOptions.Member) },
+                { ReadyKey, new PlayerProperty("0", VisibilityPropertyOptions.Member) },
             };
         }
 

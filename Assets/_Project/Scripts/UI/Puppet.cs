@@ -120,6 +120,10 @@ namespace TDTS.UI
 
         /// <summary>As above; faceRight turns the puppet to look the other way (seats on the left of the table).</summary>
         public static Puppet Create(Transform parent, Vector2 anchor, int seat, float height, bool big, bool faceRight)
+            => Create(parent, anchor, seat, height, big, faceRight, -1);
+
+        /// <summary>As above, as a chosen character (PlayerLook, 0-5); -1 uses the seat's character.</summary>
+        public static Puppet Create(Transform parent, Vector2 anchor, int seat, float height, bool big, bool faceRight, int look)
         {
             var root = NewRect($"Puppet{seat:00}", parent, anchor, anchor, Vector2.zero, Vector2.zero);
             root.pivot = new Vector2(0.5f, 0f);
@@ -127,7 +131,7 @@ namespace TDTS.UI
             root.sizeDelta = new Vector2(width, height);
             var puppet = root.gameObject.AddComponent<Puppet>();
 
-            Variant variant = PickVariant(seat, big);
+            Variant variant = look >= 0 ? Variants[look % Variants.Length] : PickVariant(seat, big);
             Sprite torso = PartSprite(variant, "torso"), arm = PartSprite(variant, "arm"), head = PartSprite(variant, "head");
             if (torso != null && arm != null && head != null)
             {
