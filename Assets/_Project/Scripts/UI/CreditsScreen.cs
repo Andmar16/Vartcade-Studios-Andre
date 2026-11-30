@@ -40,8 +40,16 @@ namespace TDTS.UI
         private const string MadeWith =
             "<size=120%><b>TEN DAYS TO SUNDOWN</b></size>\n" +
             "<color=#6A5A48>a game by VARTCADE STUDIO · BSIT 3-4</color>\n\n" +
+            "<color=#B53B32>STUDIO HEAD</color>\n" +
+            "Ephraim Palma\n\n" +
+            "<color=#B53B32>DEVELOPMENT</color>\n" +
+            "Lemuel Chua <color=#6A5A48>(Head Developer)</color> · Jairus Carl Esteban <color=#6A5A48>(Game Developer)</color>\n\n" +
+            "<color=#B53B32>DESIGN</color>\n" +
+            "Rex Jean Villa <color=#6A5A48>(Head Designer)</color> · Andrea Marie Barros <color=#6A5A48>(Game Designer)</color>\n\n" +
             "<color=#B53B32>ILLUSTRATIONS</color>\n" +
-            "Andrea Marie Barros · Rex Jean Villa · Rico Lyndon Cuevas\n\n" +
+            "Andrea Marie Barros · Rex Jean Villa · Rico Lyndon Cuevas <color=#6A5A48>(Game Artist)</color>\n\n" +
+            "<color=#B53B32>GUILD & DEVLOGS</color>\n" +
+            "Kennyron Vargas <color=#6A5A48>(Head Guilder)</color> · Klarence Geriz Dalagan Cabrera <color=#6A5A48>(Devlogs & Guild)</color>\n\n" +
             "<color=#B53B32>ONLINE</color>\n" +
             "Unity Multiplayer Services and Relay\n\n" +
             "<color=#B53B32>MUSIC</color>\n" +
@@ -137,13 +145,16 @@ namespace TDTS.UI
             y += Mathf.Ceil(Team.Length / (float)columns) * (CardH + RowGap) + 20f;
 
             // The game and what it was made with
-            Note(content, y, 540f, 1.2f);
+            Note(content, y, 1180f, 1.2f);
             var made = NewText("MadeWith", content, 28, FontStyles.Normal, TextAlignmentOptions.Top,
-                new Vector2(0f, 1f), Vector2.one, new Vector2(150f, -(y + 520f)), new Vector2(-150f, -(y + 30f)));
+                new Vector2(0f, 1f), Vector2.one, new Vector2(150f, -(y + 1160f)), new Vector2(-150f, -(y + 30f)));
             made.text = MadeWith;
             made.color = UITheme.Charcoal;
             made.lineSpacing = 6f;
-            y += 580f;
+            made.enableAutoSizing = true; // long lines shrink a little rather than run off the paper
+            made.fontSizeMin = 22f;
+            made.fontSizeMax = 28f;
+            y += 1220f;
 
             // The group photo, then the sign-off
             Sprite group = ArtKit.Get("Credits/team");
