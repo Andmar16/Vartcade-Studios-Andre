@@ -78,6 +78,11 @@ namespace TDTS.UI
         };
 
         private bool drawn;            // built from the team's art rather than shapes
+        private Variant variant;       // which of the cast (drawn puppets only)
+        private Image bodyImage, armImage;
+        private Sprite bareTorso, bareArm;
+        private TMP_Text seatNumber;
+        private readonly System.Collections.Generic.List<GameObject> worn = new System.Collections.Generic.List<GameObject>();
         private GameObject lidLeft, lidRight;
         private RectTransform hairBack;
         private bool mirrored;
@@ -124,6 +129,10 @@ namespace TDTS.UI
 
         /// <summary>As above, as a chosen character (PlayerLook, 0-5); -1 uses the seat's character.</summary>
         public static Puppet Create(Transform parent, Vector2 anchor, int seat, float height, bool big, bool faceRight, int look)
+            => Create(parent, anchor, seat, height, big, faceRight, look, null);
+
+        /// <summary>As above, dressed in a shop look (Wardrobe.Look; null = the default top).</summary>
+        public static Puppet Create(Transform parent, Vector2 anchor, int seat, float height, bool big, bool faceRight, int look, Wardrobe.Look wear)
         {
             var root = NewRect($"Puppet{seat:00}", parent, anchor, anchor, Vector2.zero, Vector2.zero);
             root.pivot = new Vector2(0.5f, 0f);
@@ -139,6 +148,7 @@ namespace TDTS.UI
                 puppet.BuildDrawn(root, seat, height, variant, torso, arm, head);
             }
             else puppet.Build(root, seat, width, height, big);
+            if (wear != null) puppet.Dress(wear);
             if (faceRight) puppet.FaceRight();
             return puppet;
         }
@@ -181,6 +191,9 @@ namespace TDTS.UI
         private void BuildDrawn(RectTransform root, int seat, float height, Variant v, Sprite torso, Sprite arm, Sprite headSprite)
         {
             drawn = true;
+            variant = v;
+            bareTorso = torso;
+            bareArm = arm;
             phase = seat * 1.7f;
 
             // Long hair hangs behind the shoulders; it turns about the same neck point as the head
@@ -198,8 +211,11 @@ namespace TDTS.UI
                 new Vector2(0.14f, 0.5f), new Vector2(0.48f, 0.72f), Vector2.zero, Vector2.zero);
             number.text = seat.ToString("00");
             number.color = UITheme.WithAlpha(UITheme.Cream, 0.55f);
+            seatNumber = number;
+            bodyImage = body.GetComponent<Image>();
 
             watchArm = ArtPart(root, "Arm", v.arm, arm, new Vector2(0.5f, 0.95f)); // swings from the shoulder
+            armImage = watchArm.GetComponent<Image>();
             head = ArtPart(root, "Head", v.head, headSprite, new Vector2(0.5f, 0.06f)); // nods from the neck
 
             lidLeft = Lid(head, v.eyeLeft, v.skin);
@@ -207,6 +223,54 @@ namespace TDTS.UI
 
             nextBlink = Time.unscaledTime + Random.Range(1.5f, 4f);
             nextWatch = Time.unscaledTime + Random.Range(10f, 18f);
+        }
+
+        // ---------- Clothes from the shop (Wardrobe, Resources/Dress) ----------
+
+        /// <summary>Head pieces are drawn on the head sprite padded this many pixels left, right and on top.</summary>
+        private const float HeadPad = 35f;
+
+        /// <summary>
+        /// Puts on a shop look: the outfit swaps the torso and arm art (drawn to the same size, so the rig still
+        /// fits), head pieces ride on the head (so they nod and tilt with it), neck pieces lie on the torso.
+        /// Calling it again replaces the previous look. Shape puppets (no art) ignore it.
+        /// </summary>
+        public void Dress(Wardrobe.Look look)
+        {
+            if (!drawn || variant == null) return;
+            foreach (GameObject piece in worn) if (piece != null) Destroy(piece);
+            worn.Clear();
+            look ??= new Wardrobe.Look();
+
+            Sprite torso = null, arm = null;
+            if (look.outfit != Wardrobe.DefaultOutfit)
+            {
+                torso = Resources.Load<Sprite>($"Dress/Outfits/{look.outfit}_{variant.key}_torso");
+                arm = Resources.Load<Sprite>($"Dress/Outfits/{look.outfit}_{variant.key}_arm");
+            }
+            bool dressed = torso != null && arm != null;
+            bodyImage.sprite = dressed ? torso : bareTorso;
+            armImage.sprite = dressed ? arm : bareArm;
+            if (seatNumber != null) seatNumber.gameObject.SetActive(!dressed); // the stencilled number is on the default top only
+
+            foreach (string id in look.accessories)
+            {
+                Wardrobe.Item item = Wardrobe.Find(id);
+                Sprite sprite = item != null ? Resources.Load<Sprite>($"Dress/Acc/{id}_{variant.key}") : null;
+                if (sprite == null) continue;
+                RectTransform piece;
+                if (item.IsHeadPiece)
+                {
+                    Rect bare = head.GetComponent<Image>().sprite.rect;
+                    float px = HeadPad / bare.width, py = HeadPad / bare.height;
+                    piece = NewRect("Wear_" + id, head, new Vector2(-px, 0f), new Vector2(1f + px, 1f + py), Vector2.zero, Vector2.zero);
+                }
+                else piece = NewRect("Wear_" + id, body, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                Image image = piece.gameObject.AddComponent<Image>();
+                image.sprite = sprite;
+                image.raycastTarget = false;
+                worn.Add(piece.gameObject);
+            }
         }
 
         private static RectTransform ArtPart(Transform parent, string name, Rect4 box, Sprite sprite, Vector2 pivot)

@@ -51,6 +51,17 @@ namespace TDTS.Networking
             return snap;
         }
 
+        /// <summary>Front and back, as if peeked: every hand is turned over once Sundown has decided the results.</summary>
+        public static CardSnapshot Revealed(CardData card)
+        {
+            CardSnapshot snap = FrontOf(card);
+            snap.peeked = true;
+            snap.back = card.back;
+            snap.backSupply = card.backSupply;
+            snap.nightAction = card.nightAction;
+            return snap;
+        }
+
         public CardData ToCard() => new CardData
         {
             front = front,

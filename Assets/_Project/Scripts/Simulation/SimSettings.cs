@@ -98,9 +98,9 @@ namespace TDTS.Simulation
         // The exact card list, like the game (7 real / 4 Trash per kind). Turn off for random front/back pairing.
         public CardSpread spread = new CardSpread();
 
-        public int bunkerSeats = 0; // 0 = like the game: 2 seats, 3 with 5 or 6 players
+        public int bunkerSeats = 0; // 0 = like the game: always 2 seats
 
-        public int SeatsFor(int playerCount) => bunkerSeats > 0 ? bunkerSeats : playerCount >= 5 ? 3 : 2;
+        public int SeatsFor(int playerCount) => bunkerSeats > 0 ? bunkerSeats : TDTS.Managers.GameManager.BunkerSeats;
 
         public bool rondo = true;         // Rondo events from Day 6
         public bool strongRondo = false;  // from Day 4, Purge 10, Hunger/Outbreak take 2, Doomsday takes 2 days

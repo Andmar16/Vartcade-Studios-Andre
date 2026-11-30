@@ -7,7 +7,7 @@ namespace TDTS.UI
     /// Which of the six characters (C1-C6, Resources/Puppets) a player looks like. You pick yours in the
     /// lobby's mirror; it's saved on this device and shared with your table, so everyone sees the same puppet.
     /// Players who haven't picked (and bots) get the character their seat number gives them.
-    /// Clothing slots come later with the shop.
+    /// What they wear from the shop (Wardrobe.Look) travels the same way: WearFor.
     /// </summary>
     public static class PlayerLook
     {
@@ -37,6 +37,24 @@ namespace TDTS.UI
             string mine = SessionManager.SavedPlayerName;
             bool isMe = playerName == "You" || (!string.IsNullOrWhiteSpace(mine) && playerName == mine.Trim());
             return isMe ? Saved : -1;
+        }
+
+        /// <summary>
+        /// What the player with this name wears: their shop look if they're at your online table, yours when
+        /// playing offline, otherwise null (bots and strangers wear the default top).
+        /// </summary>
+        public static Wardrobe.Look WearFor(string playerName)
+        {
+            SessionManager sessions = SessionManager.Instance;
+            if (sessions != null && sessions.InSession)
+            {
+                foreach (SessionManager.SeatInfo seat in sessions.GetSeats())
+                    if (seat.name == playerName) return Wardrobe.Look.Parse(seat.wear);
+                return null;
+            }
+            string mine = SessionManager.SavedPlayerName;
+            bool isMe = playerName == "You" || (!string.IsNullOrWhiteSpace(mine) && playerName == mine.Trim());
+            return isMe ? Wardrobe.Current : null;
         }
     }
 }

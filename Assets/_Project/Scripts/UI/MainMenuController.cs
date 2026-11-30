@@ -294,7 +294,7 @@ namespace TDTS.UI
 
         /// <summary>
         /// Top right: your puppet looks back out of a carved vanity mirror (UI3/mirror_*); the name plaque under it
-        /// opens the profile; below that the TINDAHAN shop, locked until there's clothing to buy.
+        /// opens the profile; below that the TINDAHAN stall opens DRESS UP (the shop), showing your CANS.
         /// </summary>
         private void BuildMirror()
         {
@@ -306,13 +306,14 @@ namespace TDTS.UI
             var frame = NewRect("Mirror", mirror, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -720f), Vector2.zero);
             var back = ArtKit.Full(frame, "Glass", ArtKit.Get("UI3/mirror_back"));
             back.gameObject.AddComponent<Mask>().showMaskGraphic = true;
-            Puppet you = Puppet.Create(back.transform, new Vector2(0.5f, (720f - 665f) / 720f), 1, 470f, false, false, PlayerLook.Saved);
+            Wardrobe.Look wear = Wardrobe.Current;
+            Puppet you = Puppet.Create(back.transform, new Vector2(0.5f, (720f - 665f) / 720f), 1, 470f, false, false, PlayerLook.Saved, wear);
             if (you != null)
             {
                 foreach (Graphic g in you.GetComponentsInChildren<Graphic>()) g.color = Color.Lerp(g.color, new Color(0.75f, 0.85f, 0.88f, g.color.a), 0.12f);
             }
             ArtKit.Full(frame, "Reflection", ArtKit.Get("UI3/mirror_glass"));
-            ArtKit.Full(frame, "Frame", ArtKit.Get("UI3/mirror_frame"));
+            ArtKit.Full(frame, "Frame", Wardrobe.FrameSprite(wear.frame));
 
             // Name plaque, hanging on the bottom of the frame; tap for the profile
             var plaque = NewRect("Plaque", mirror, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-180f, -730f), new Vector2(180f, -604f));
@@ -335,21 +336,29 @@ namespace TDTS.UI
             stats.text = profile.gamesPlayed == 0 ? "View profile" : $"{profile.wins} wins  ·  streak {profile.currentStreak}";
             stats.color = new Color32(0x5A, 0x4A, 0x3A, 255);
 
-            // The shop: a little sari-sari stall with eight locked slots
+            // The shop: a little sari-sari stall; tap it to DRESS UP. Your CANS hang on a tag.
             var shop = NewRect("Shop", mirror, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-210f, 0f), new Vector2(210f, 258f));
             Image stall = shop.gameObject.AddComponent<Image>();
             stall.sprite = ArtKit.Get("UI3/shop");
-            stall.color = new Color(0.88f, 0.86f, 0.84f, 1f); // a touch faded: it's locked
-            stall.raycastTarget = false;
+            var open = shop.gameObject.AddComponent<Button>();
+            open.targetGraphic = stall;
+            open.colors = Tints(Color.white);
+            open.onClick.AddListener(OnShopPressed);
+            shop.gameObject.AddComponent<MenuButtonFx>();
             Tag(shop, "Sign", "TINDAHAN", new Vector2(0.5f, 1f), new Vector2(-90f, -2f), new Vector2(90f, 40f), UITheme.Cream, UITheme.Charcoal, 28, -2f);
-            Tag(shop, "Soon", "SOON", new Vector2(1f, 1f), new Vector2(-70f, -96f), new Vector2(16f, -56f), UITheme.Brick, UITheme.Gold, 26, 12f);
-            // Points: wins count most, every game a little (the store itself is checklist S01-S05)
-            int points = profile.wins * 10 + profile.gamesPlayed * 2;
-            Tag(shop, "Points", $"{points}<size=50%> PTS</size>", new Vector2(0f, 1f), new Vector2(-36f, -112f), new Vector2(64f, -64f), UITheme.Gold, UITheme.Charcoal, 26, -6f);
+            Tag(shop, "Open", "OPEN", new Vector2(1f, 1f), new Vector2(-70f, -96f), new Vector2(16f, -56f), new Color32(0x3E, 0x7A, 0x34, 255), UITheme.Cream, 26, 12f);
+            // CANS: 1 per Supply card you held at Sundown, +10 for a bunker seat
+            Tag(shop, "Cans", $"{Wardrobe.Cans}<size=50%> CANS</size>", new Vector2(0f, 1f), new Vector2(-36f, -112f), new Vector2(84f, -64f), UITheme.Gold, UITheme.Charcoal, 26, -6f);
             var note = NewText("Note", shop, 15, FontStyles.Normal, TextAlignmentOptions.Center,
                 Vector2.zero, new Vector2(1f, 0f), new Vector2(0f, -6f), new Vector2(0f, 18f));
-            note.text = "Win games to earn points  ·  clothes coming soon";
+            note.text = "Dress up  ·  bring cans home from every game";
             note.color = UITheme.WithAlpha(UITheme.Cream, 0.9f);
+        }
+
+        /// <summary>Opens DRESS UP over the menu; the mirror shows the new look when you come back.</summary>
+        private void OnShopPressed()
+        {
+            DressUpScreen.Open(canvas, BuildMirror);
         }
 
         private static void Tag(Transform parent, string name, string text, Vector2 anchor, Vector2 min, Vector2 max,

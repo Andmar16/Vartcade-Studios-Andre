@@ -24,7 +24,7 @@ namespace TDTS.UI
         private static readonly (string tab, string title, string body)[] Pages =
         {
             ("Goal", "Make it to the bunker",
-                "The sun sets in <b>ten days</b>. When it does, the bunker has only <b>two seats</b> (three with 5 or 6 players).\n\n" +
+                "The sun sets in <b>ten days</b>. When it does, the bunker has only <b>two seats</b>, however many people are playing.\n\n" +
                 "Whoever holds the <color=#FAC775><b>Bunker Key</b></color> gets a seat, no matter what. " +
                 "It hides on the <b>back</b> of an ordinary Supply card, so you may not know who has it... even if it's you.\n\n" +
                 "The other seats go to players holding <b>3 different kinds</b> of real Supply (Food, Water, Medicine, Entertainment), most kinds first. " +

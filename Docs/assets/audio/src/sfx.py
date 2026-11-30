@@ -152,6 +152,26 @@ def sf_shot(prog, notes, sec, vel=70):
 S["turn_chime"] = norm(sf_shot(10, [(0, n("E", 6), 0.6), (0.14, n("B", 5), 1.0)], 2.0), -12)       # music box
 S["morning_birds"] = norm(filt(sf_shot(123, [(0, 79, 0.5), (0.7, 84, 0.4), (1.6, 81, 0.5)], 3.0, 55), "high", 1500), -22)
 
+
+# ---------------- The ending (v1.1): the Bunker Key moment, the hatch, counting cans
+def sparkle(sec=1.4):
+    out = np.zeros(int(sec * SR))
+    for k in range(14):
+        b = bell(R.uniform(2600, 5200), 0.4, 0.09, 2.0, 0.8) * R.uniform(0.15, 0.35)
+        at(out, b, 0.15 + k * 0.06 + R.uniform(0, 0.03))
+    return out
+S["key_reveal"] = norm(tail(mix(
+    sf_shot(9, [(0, n("C", 6), 0.3), (0.07, n("E", 6), 0.3), (0.14, n("G", 6), 0.3), (0.21, n("C", 7), 0.8)], 2.4, 90),  # glockenspiel run
+    sf_shot(52, [(0.2, n("C", 4), 1.6), (0.2, n("G", 4), 1.6), (0.2, n("E", 5), 1.6)], 2.4, 80) * 0.7,              # a choir "aah"
+    sparkle() * 0.6), 0.5), -8)
+def clang(f=74, sec=1.6):
+    t = t_(sec); parts = [(1, 1), (2.76, 0.6), (5.4, 0.35), (8.9, 0.2)]
+    g = sum(a * np.sin(2 * np.pi * f * r * t) * np.exp(-t / (0.5 / r ** 0.4)) for r, a in parts)
+    hit = filt(noise(sec), "band", [200, 2500]) * np.exp(-t / 0.03)
+    return g * np.minimum(1, t / 0.003) + hit * 0.8
+S["hatch_shut"] = norm(tail(mix(clang(), thock(90, 50, 0.35, 0.8) * 1.2), 0.6), -7)
+S["can_tick"] = norm(mix(bell(2350, 0.18, 0.05, 2.7, 1.2), filt(noise(0.03), "high", 3000) * env_exp(0.03, 0.004) * 0.3), -16)
+
 # ---------------- Ambience beds (stereo, seamless)
 def room_tone(nlen, fan=True, hum=0.02):
     t = np.arange(nlen) / SR

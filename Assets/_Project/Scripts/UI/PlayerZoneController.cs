@@ -149,7 +149,8 @@ namespace TDTS.UI
             if (TableRoom.Current != null)
             {
                 PlayerData who = GetPlayer();
-                puppet = TableRoom.Current.SeatPuppet(spot, seat, who != null ? PlayerLook.For(who.playerName) : -1);
+                puppet = TableRoom.Current.SeatPuppet(spot, seat, who != null ? PlayerLook.For(who.playerName) : -1,
+                    who != null ? PlayerLook.WearFor(who.playerName) : null);
                 return;
             }
             if (puppetWindow == null) return;

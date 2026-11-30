@@ -40,6 +40,7 @@ namespace TDTS.Managers
         public const int StartingHandSize = 2;
         public const int MaxPlayers = 6;
         public const int RondoStartDay = 6;
+        public const int BunkerSeats = 2; // seats in the bunker at Sundown, for any table size
         public const int SupplyToSurvive = 3; // different Supply kinds needed to qualify for a seat
         public const int PurgeCount = 5;
 
@@ -279,8 +280,8 @@ namespace TDTS.Managers
             deck.RemoveAt(keyAt);
             deck.Insert(rng.Next(deck.Count / 2, deck.Count + 1), keyCard); // the end of the list is the top
 
-            // 2 bunker seats, 3 with 5 or 6 players
-            bunkerCapacity = players.Count >= 5 ? 3 : 2;
+            // The bunker always has 2 seats, whatever the table size (decided Nov 30)
+            bunkerCapacity = BunkerSeats;
 
             // S4: deal one card at a time around the table
             foreach (var p in players) p.hand.Clear();

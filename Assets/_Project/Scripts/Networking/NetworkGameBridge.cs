@@ -247,8 +247,9 @@ namespace TDTS.Networking
                 seated = players.Select(p => gm.CurrentState == GameState.Sundown && p.isSeated).ToArray(),
                 resultReasons = players.Select(p => gm.CurrentState == GameState.Sundown ? p.resultReason : "").ToArray(),
 
-                hand = seat.hand.Select(CardSnapshot.From).ToArray(),
-                fronts = players.SelectMany(p => p.hand).Select(CardSnapshot.FrontOf).ToArray(),
+                // At Sundown every hand is turned over for the count (the ending flips them card by card)
+                hand = seat.hand.Select(c => gm.CurrentState == GameState.Sundown ? CardSnapshot.Revealed(c) : CardSnapshot.From(c)).ToArray(),
+                fronts = players.SelectMany(p => p.hand).Select(c => gm.CurrentState == GameState.Sundown ? CardSnapshot.Revealed(c) : CardSnapshot.FrontOf(c)).ToArray(),
 
                 tradeFrom = trade != null ? IndexOf(trade.from) : -1,
                 tradeTo = trade != null ? IndexOf(trade.to) : -1,

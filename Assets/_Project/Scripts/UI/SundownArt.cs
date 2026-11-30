@@ -309,6 +309,25 @@ namespace TDTS.UI
             return tex;
         }
 
+        private static Texture2D vignetteTexture;
+
+        /// <summary>Clear in the middle, darkening toward the edges and corners: tint it black over a full screen.</summary>
+        public static Texture2D VignetteTexture()
+        {
+            if (vignetteTexture != null) return vignetteTexture;
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x, y), new Vector2(size / 2f, size / 2f)) / (size / 2f);
+                tex.SetPixel(x, y, new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((d - 0.45f) / 0.95f))));
+            }
+            tex.Apply();
+            vignetteTexture = tex;
+            return tex;
+        }
+
         /// <summary>A soft pool of light with no hard edge, like a flashlight on a table. Stretch it to an oval.</summary>
         public static Texture2D PoolTexture()
         {

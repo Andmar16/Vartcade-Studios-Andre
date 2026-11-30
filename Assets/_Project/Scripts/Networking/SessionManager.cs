@@ -27,6 +27,7 @@ namespace TDTS.Networking
         private const string NameKey = "name";
         private const string LookKey = "look";   // which of the six characters (PlayerLook)
         private const string ReadyKey = "ready"; // "1" once the player presses READY
+        private const string WearKey = "wear";   // what they wear from the shop (Wardrobe.Look, "outfit;acc+acc;frame;mat")
         public const string TablePrefix = "Bunker ni ";
         private const string PlayerNamePref = "TDTS.PlayerName";
 
@@ -230,6 +231,9 @@ namespace TDTS.Networking
         /// <summary>Shares which character you picked, so everyone sees your puppet.</summary>
         public async Task SetLookAsync(int look) => await SaveMine(LookKey, look.ToString());
 
+        /// <summary>Shares your clothes from the shop, so everyone sees your outfit and accessories.</summary>
+        public async Task SetWearAsync(string wear) => await SaveMine(WearKey, wear ?? "");
+
         private async Task SaveMine(string key, string value)
         {
             if (session?.CurrentPlayer == null) return;
@@ -308,6 +312,7 @@ namespace TDTS.Networking
             public bool isYou;
             public bool ready;
             public int look; // PlayerLook index, or -1 if they haven't picked
+            public string wear; // Wardrobe.Look as text ("" = the default top)
         }
 
         /// <summary>Everyone at the table in join order, which is the same on every device.</summary>
@@ -336,6 +341,7 @@ namespace TDTS.Networking
                     isYou = player.Id == LocalPlayerId,
                     ready = Prop(player, ReadyKey) == "1",
                     look = int.TryParse(Prop(player, LookKey), out int look) ? look : -1,
+                    wear = Prop(player, WearKey),
                 });
             }
             return seats;
@@ -385,6 +391,7 @@ namespace TDTS.Networking
                 { NameKey, new PlayerProperty(CleanName(playerName), VisibilityPropertyOptions.Member) },
                 { LookKey, new PlayerProperty(TDTS.UI.PlayerLook.Saved.ToString(), VisibilityPropertyOptions.Member) },
                 { ReadyKey, new PlayerProperty("0", VisibilityPropertyOptions.Member) },
+                { WearKey, new PlayerProperty(TDTS.UI.Wardrobe.Current.ToString(), VisibilityPropertyOptions.Member) },
             };
         }
 

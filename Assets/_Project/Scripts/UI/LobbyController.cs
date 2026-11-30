@@ -187,9 +187,9 @@ namespace TDTS.UI
             countText.text = bots > 0
                 ? $"{seats.Count} of {SessionManager.MaxPlayers} seated  ·  {bots} bot{(bots == 1 ? "" : "s")} will fill the empty seats"
                 : $"{seats.Count} of {SessionManager.MaxPlayers} seated";
-            // Wireframe 02-2: bunker seats follow the table size (4 players = 2 seats, 5 or 6 = 3)
+            // The bunker always has 2 seats, whatever the table size
             int tableSize = Mathf.Max(seats.Count, SessionManager.MinPlayers);
-            countText.text += $"  ·  {tableSize} players, {(tableSize >= 5 ? 3 : 2)} bunker seats";
+            countText.text += $"  ·  {tableSize} players, {TDTS.Managers.GameManager.BunkerSeats} bunker seats";
 
             for (int i = 0; i < seatRows.Count; i++)
             {

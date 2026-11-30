@@ -110,3 +110,52 @@ players can customize while waiting; guests must press **READY** before the host
   `src/lobby_board.py`.
 - **To check in Unity:** compile; two devices (Multiplayer Play Mode): public table appears on the other's board within
   ~6 s, join by tapping, READY gating, look shows on both; private table never appears on the board; join by code.
+
+## Dress Up shop v3.5 (Nov 30): clothes, accessories, frames, mats, paid in CANS
+
+![Dress up](renders/shop/dress_up.jpg)
+![Sample looks](renders/shop/sample_looks.jpg)
+
+Decisions (Andre, Nov 30): the clothes are paper cut-outs that follow each character's 3/4 turn (curves, fabric texture,
+pixel-dither shading, halftone, paper rim); the currency is **CANS** (a supplies currency, not points).
+
+- **Art:** every outfit is drawn on each of the six torsos and arms (`src/dress2.py`): each row of the body is treated as
+  a slice of a cylinder turned to the viewer's left, so prints, numbers, zips and pockets squash toward the far side and
+  hems and collars curve round the body. Head pieces follow the eyes and the top of each head; neck pieces follow the
+  collar. `src/export_dress.py` writes `Resources/Dress`: `Outfits/{outfit}_{cN}_torso|arm` (same size as the bare
+  sprite), `Acc/{acc}_{cN}` (head pieces = head sprite padded 35 px left, right and top; neck pieces = torso size),
+  `Thumbs`, `Frames`, `Mats`, `can`. PNGs are palette-quantized to keep the repo small (~5 MB).
+- **Items and prices** (`Wardrobe.cs`, first pass): 11 outfits, 14 accessories (one per slot: eyes, head, face, ears,
+  neck), 6 mirror frames, 6 table mats. Tiers Free / Normal / Rare / Holiday (Holiday sells Oct-Jan).
+- **CANS:** after each game you bank 1 can per real Supply card held at Sundown, +10 for a bunker seat
+  (`Wardrobe.CansFor`). A Normal jacket (30) is about two or three games. Saved in PlayerPrefs (`TDTS.Cans`,
+  `TDTS.Owned`, `TDTS.Wear`).
+- **Screen:** `DressUpScreen.cs` (board V3_DressUp): mirror with your puppet trying things on, character arrows, tabs,
+  pages of 8 cards (tier, picture, price, OWNED / WEARING / NEED x MORE), BACK / SAVE LOOK / BUY. Opened from the
+  main-menu stall (now open, shows your cans) and from WARDROBE in the lobby's CUSTOMIZE.
+- **Wearing it:** `Puppet.Dress(Wardrobe.Look)` swaps the torso and arm art and adds head and neck pieces (they move
+  with the head). What you wear is shared online as the player property `wear` ("outfit;acc+acc;frame;mat",
+  `PlayerLook.WearFor`). Your frame goes round the mirror; your table mat lies over the banig in the middle of the
+  table (you see your own).
+- **Known:** puppets facing right are mirrored cut-outs, so a printed "01" or "SILONG" reads backwards on them.
+
+## The ending v3.6 (Nov 30): the count, then the bunker
+
+![Ending frames](renders/ending/ending_frames.jpg)
+
+Decisions (Andre, Nov 30): no abrupt end; flip every player's cards one by one counting Supply and Trash; a flashier
+moment for the Bunker Key; the winners stand in the bunker with a side list of who didn't make it; **the bunker always
+has 2 seats** (any table size: `GameManager.BunkerSeats`).
+
+`GameOverController.cs` (board V3_Ending): SUNDOWN title (gong) → THE COUNT: columns per player with portrait, hand fan,
+SUPPLY / TRASH / KINDS and the four kind pips; cards flip one at a time (≈12 s total, SKIP speeds it up) → a Bunker Key
+flies to the centre with rays, flash, shake, BUNKER KEY! stamp and sparkles (`key_reveal`) → verdict stamps in seat
+order (SEAT 1, SEAT 2, BUNKER FULL, TIED, x OF 3 KINDS) → the hatch doors slam (`hatch_shut`) → inside the bunker:
+winners on plaques (LONE SURVIVOR / SURVIVORS), DIDN'T MAKE IT list with reasons, CANS BROUGHT HOME counted up
+(`can_tick`), MAIN MENU / PLAY AGAIN (online: LEAVE TABLE). Online, the host turns every hand over at Sundown
+(`CardSnapshot.Revealed`) so clients can watch the count. The old LOCKED OUT screen is dropped.
+Sources: `src/ending.py`, `src/victory.py`, `src/dress_board.py`.
+
+**To check in Unity:** compile; buy and save a look from the main menu and from the lobby; puppets at the table wear it
+(also on a second device); play to Sundown offline and online (key holder, bunker full, tie); cans go up by the shown
+amount.

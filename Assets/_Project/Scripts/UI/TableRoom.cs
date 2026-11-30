@@ -230,6 +230,7 @@ namespace TDTS.UI
             artTable = ArtKit.Box(room, "Table", ArtKit.Get("RoomV3/room_table"), RoomArtLayout.Table);
             artTableNight = ArtKit.Box(room, "TableNight", ArtKit.Get("RoomV3/room_table_night"), RoomArtLayout.TableNight);
             artTableNight.color = new Color(1f, 1f, 1f, 0f);
+            PlaceMat(room);
 
             var hook = new Vector2(960f, 96f);
             artLamp = ArtKit.Box(room, "Lamp", ArtKit.Get("RoomV3/room_lamp"), RoomArtLayout.Lamp, hook);
@@ -383,12 +384,26 @@ namespace TDTS.UI
             faceRight = SpotFacesRight(spot);
         }
 
+        /// <summary>
+        /// Your table mat from the shop lies over the banig in the middle of the table (as you see it; everyone sees
+        /// their own). The free banig is already in the table art, so nothing is drawn for it.
+        /// </summary>
+        private static void PlaceMat(Transform room)
+        {
+            string mat = Wardrobe.Current.mat;
+            if (mat == Wardrobe.DefaultMat) return;
+            Sprite sprite = Wardrobe.MatSprite(mat);
+            if (sprite == null) return;
+            Image image = ArtKit.Box(room, "TableMat", sprite, 635, 700, 650, 262);
+            image.color = new Color(0.93f, 0.9f, 0.86f, 1f); // in the room's light
+        }
+
         /// <summary>Seats a puppet at a spot. Every seat is behind the table; the table's corners cover the end seats' laps.</summary>
-        public Puppet SeatPuppet(Spot spot, int seatNumber, int look = -1)
+        public Puppet SeatPuppet(Spot spot, int seatNumber, int look = -1, Wardrobe.Look wear = null)
         {
             float x = SpotX(spot) / 1920f;
             float feet = SpotFeet(spot);
-            Puppet puppet = Puppet.Create(seats, new Vector2(x, 1f - feet / 1080f), seatNumber, SpotHeight(spot), seatNumber % 2 == 0, SpotFacesRight(spot), look);
+            Puppet puppet = Puppet.Create(seats, new Vector2(x, 1f - feet / 1080f), seatNumber, SpotHeight(spot), seatNumber % 2 == 0, SpotFacesRight(spot), look, wear);
             if (ArtRoom && spot != Spot.BackMid) puppet.Turn(1f); // side seats are turned a little toward the middle
             return puppet;
         }

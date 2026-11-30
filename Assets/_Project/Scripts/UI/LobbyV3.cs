@@ -17,7 +17,7 @@ namespace TDTS.UI
     ///    Full and started tables are hidden. Join a private table by typing its code.
     ///  - Waiting room: you wait at the real table. Everyone who's joined sits in the spot they'll play from;
     ///    open spots say a bot plays them. Guests press READY; the host's START unlocks once everyone is ready.
-    ///    CUSTOMIZE opens the mirror to pick your character (clothes come with the shop).
+    ///    CUSTOMIZE opens the mirror to pick your character; WARDROBE opens DRESS UP (the shop) for clothes.
     /// Built at runtime by <see cref="LobbyController"/> when the Lobby art (Resources/Lobby) is present.
     /// Positions are in the 1920 x 1080 reference frame, measured from the top-left.
     /// </summary>
@@ -58,6 +58,7 @@ namespace TDTS.UI
         private RectTransform customize, mirrorGlass;
         private TextMeshProUGUI lookText;
         private Puppet mirrorPuppet;
+        private Image mirrorFrameImage;
 
         private TextMeshProUGUI statusText;
 
@@ -255,7 +256,7 @@ namespace TDTS.UI
         private void SeatEveryone(List<SessionManager.SeatInfo> seats, int you)
         {
             var sig = new StringBuilder();
-            foreach (SessionManager.SeatInfo s in seats) sig.Append(s.playerId).Append(':').Append(s.look).Append(';');
+            foreach (SessionManager.SeatInfo s in seats) sig.Append(s.playerId).Append(':').Append(s.look).Append(':').Append(s.wear).Append(';');
             sig.Append(you);
             if (sig.ToString() != seatedSignature)
             {
@@ -266,7 +267,8 @@ namespace TDTS.UI
                     int index = (you + k) % seats.Count;
                     TableRoom.SpotPose(TableRoom.SpotFor(k, TableRoom.MaxOpponents), out float x, out float feet, out float height, out bool faceRight);
                     TableRoom.Spot spot = TableRoom.SpotFor(k, TableRoom.MaxOpponents);
-                    Puppet p = Puppet.Create(seatLayer, new Vector2(x / 1920f, 1f - feet / 1080f), index + 1, height, (index + 1) % 2 == 0, faceRight, seats[index].look);
+                    Puppet p = Puppet.Create(seatLayer, new Vector2(x / 1920f, 1f - feet / 1080f), index + 1, height, (index + 1) % 2 == 0, faceRight, seats[index].look,
+                        Wardrobe.Look.Parse(seats[index].wear));
                     if (spot != TableRoom.Spot.BackMid) p.Turn(1f);
                 }
             }
@@ -524,25 +526,18 @@ namespace TDTS.UI
             back.gameObject.AddComponent<Mask>().showMaskGraphic = true;
             mirrorGlass = (RectTransform)back.transform;
             ArtKit.Full(frame, "Reflection", ArtKit.Get("UI3/mirror_glass"));
-            ArtKit.Full(frame, "Frame", ArtKit.Get("UI3/mirror_frame"));
+            mirrorFrameImage = ArtKit.Full(frame, "Frame", Wardrobe.FrameSprite(Wardrobe.Current.frame));
 
             Arrow(customize, "‹", 560, 420, () => PickLook(-1));
             Arrow(customize, "›", 1286, 420, () => PickLook(+1));
             lookText = Label(customize, "Look", 30, true, TextAlignmentOptions.Center, 660, 856, 600, 40, UITheme.Cream);
 
-            // Clothing: locked until the shop opens
-            Label(customize, "OutfitLabel", 24, true, TextAlignmentOptions.TopLeft, 1330, 300, 420, 34, UITheme.Gold).text = "OUTFIT";
-            for (int i = 0; i < 4; i++)
-            {
-                RectTransform slot = Px(customize, $"Outfit{i + 1}", 1330 + (i % 2) * 150, 346 + (i / 2) * 150, 130, 130);
-                Rounded(slot.gameObject.AddComponent<Image>(), new Color(1f, 1f, 1f, 0.08f), 14).raycastTarget = false;
-                var lockText = SundownFonts.UseTitle(NewText("Locked", slot, 20, FontStyles.Normal, TextAlignmentOptions.Center,
-                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero));
-                lockText.text = "LOCKED";
-                lockText.color = UITheme.WithAlpha(UITheme.Cream, 0.5f);
-            }
-            Label(customize, "OutfitNote", 17, false, TextAlignmentOptions.TopLeft, 1330, 650, 300, 60, UITheme.Cream).text =
-                "Clothes arrive with the shop.";
+            // Clothing: the shop (DRESS UP) opens on top; what you save is shared with the table
+            Label(customize, "OutfitLabel", 24, true, TextAlignmentOptions.TopLeft, 1330, 300, 420, 34, UITheme.Gold).text = "CLOTHES";
+            Label(customize, "OutfitNote", 18, false, TextAlignmentOptions.TopLeft, 1330, 344, 380, 90, UITheme.Cream).text =
+                "Outfits, accessories, mirror frames and table mats. Pay in cans you bring home from each game.";
+            PaperButton(customize, "UI3/btn_small", "WARDROBE", new Color32(0xF4, 0xEC, 0xD2, 255), 32, 1330, 450, 300, 96,
+                () => DressUpScreen.Open(canvas, ShowLook));
 
             PaperButton(customize, "Lobby/btn_join", "DONE", new Color32(0xF4, 0xEC, 0xD2, 255), 36, 810, 930, 300, 96, () => ShowCustomize(false));
             customize.gameObject.SetActive(false);
@@ -566,7 +561,9 @@ namespace TDTS.UI
         {
             if (mirrorPuppet != null) Destroy(mirrorPuppet.gameObject);
             int look = PlayerLook.Saved < 0 ? 0 : PlayerLook.Saved;
-            mirrorPuppet = Puppet.Create(mirrorGlass, new Vector2(0.5f, (720f - 665f) / 720f), 1, 470f, false, false, look);
+            Wardrobe.Look wear = Wardrobe.Current;
+            mirrorPuppet = Puppet.Create(mirrorGlass, new Vector2(0.5f, (720f - 665f) / 720f), 1, 470f, false, false, look, wear);
+            if (mirrorFrameImage != null) mirrorFrameImage.sprite = Wardrobe.FrameSprite(wear.frame);
             lookText.text = $"CHARACTER {look + 1} OF {PlayerLook.Count}";
         }
 
