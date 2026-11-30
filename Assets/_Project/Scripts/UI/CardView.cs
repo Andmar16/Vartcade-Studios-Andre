@@ -75,105 +75,38 @@ namespace TDTS.UI
 
         public void Flip() => ShowSide(!showingBack);
 
+        private RectTransform boardFace;
+
         private void Refresh()
         {
             if (card == null) return;
 
-            // The design team's illustration when there is one; the coloured card below otherwise
-            Sprite art = CardArt.Side(card, showingBack);
-            sideLabel.gameObject.SetActive(art == null);
-            nameLabel.gameObject.SetActive(art == null);
-            typeLabel.gameObject.SetActive(art == null);
-            if (art != null)
+            // Wireframe board 06: the cream card anatomy (CardFace), same as the hand and the table
+            var rect = (RectTransform)transform;
+            Vector2 size = rect.sizeDelta;
+            background.color = new Color(0f, 0f, 0f, 0f); // still catches taps
+            border.enabled = false;
+            sideLabel.text = nameLabel.text = typeLabel.text = "";
+            if (boardFace == null)
             {
-                background.sprite = art;
-                background.type = Image.Type.Simple;
-                background.preserveAspect = true;
-                background.color = !showingBack && card.HasMorningFront && card.frontUsed ? UsedTint : Color.white;
-                border.effectColor = new Color(0f, 0f, 0f, 0.55f);
-                return;
+                boardFace = Board.Rect(transform, "BoardFace", 0f, 0f, size.x / Board.S, size.y / Board.S);
+                boardFace.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
             }
-            background.sprite = null;
-            background.preserveAspect = false;
-
-            Color color = ColorFor(card, showingBack);
-            background.color = color;
-            border.effectColor = showingBack ? new Color(0f, 0f, 0f, 0.6f) : new Color(1f, 1f, 1f, 0.35f);
-
-            sideLabel.color = nameLabel.color = typeLabel.color = TextColorOn(color);
-
-            sideLabel.text = showingBack ? "BACK" : "FRONT";
-            nameLabel.text = WithSymbol(card, showingBack, showingBack ? card.BackName : card.FrontName);
-            typeLabel.text = TypeName(card, showingBack);
+            CardFace.Draw(boardFace, card, size.x / Board.S, size.y / Board.S, false, showingBack);
         }
 
         /// <summary>
-        /// The front of a card as everyone at the table sees it: its colour, its name in the top-left
-        /// (so it stays readable when cards overlap) and its type along the bottom. Never blocks taps.
+        /// The front of a card as everyone at the table sees it, in the board 06 anatomy (CardFace).
+        /// Never blocks taps.
         /// </summary>
         public static RectTransform Front(Transform parent, Vector2 size, CardData card)
         {
             var rect = SundownArt.NewRect("CardFront", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             rect.sizeDelta = size;
-
-            Sprite art = CardArt.Front(card);
-            if (art != null)
-            {
-                bool used = card.HasMorningFront && card.frontUsed;
-                Image face = rect.gameObject.AddComponent<Image>();
-                face.sprite = art;
-                face.preserveAspect = true;
-                face.color = used ? UsedTint : Color.white;
-                face.raycastTarget = false;
-                var shade = rect.gameObject.AddComponent<Outline>();
-                shade.effectColor = new Color(0f, 0f, 0f, 0.5f);
-                shade.effectDistance = new Vector2(1.5f, -1.5f);
-                if (used) UsedStamp(rect, size);
-                return rect;
-            }
-
-            Color color = ColorFor(card, false);
-            SundownArt.Rounded(rect.gameObject.AddComponent<Image>(), color, 8).raycastTarget = false;
-            var edge = rect.gameObject.AddComponent<Outline>();
-            edge.effectColor = new Color(0f, 0f, 0f, 0.45f);
-            edge.effectDistance = new Vector2(1.5f, -1.5f);
-
-            float pad = Mathf.Max(3f, size.x * 0.07f);
-            var name = MakeLabel(rect, "Name", size.y * 0.16f, FontStyles.Bold, TextAlignmentOptions.TopLeft,
-                Vector2.zero, Vector2.one, new Vector2(pad, size.y * 0.24f), new Vector2(-pad, -pad));
-            name.text = WithSymbol(card, false, card.FrontName, inline: true);
-            name.enableAutoSizing = true;
-            name.fontSizeMin = 7f;
-            name.fontSizeMax = size.y * 0.16f;
-
-            var type = MakeLabel(rect, "Type", size.y * 0.08f, FontStyles.Bold, TextAlignmentOptions.BottomLeft,
-                Vector2.zero, new Vector2(1f, 0f), new Vector2(pad, pad * 0.6f), new Vector2(-pad, size.y * 0.24f));
-            type.text = card.HasMorningFront && card.frontUsed ? "USED" : TypeName(card, false);
-            type.enableAutoSizing = true;
-            type.fontSizeMin = 5f;
-            type.fontSizeMax = size.y * 0.08f;
-
-            name.color = type.color = TextColorOn(color);
+            var face = Board.Rect(rect, "Face", 0f, 0f, size.x / Board.S, size.y / Board.S);
+            face.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            CardFace.Draw(face, card, size.x / Board.S, size.y / Board.S);
             return rect;
-        }
-
-        /// <summary>Grey veil for a Morning card that has been played (wireframe 06-5).</summary>
-        public static readonly Color UsedTint = new Color(0.55f, 0.55f, 0.55f, 1f);
-
-        /// <summary>A small red USED stamp across the middle of a card drawn with its illustration.</summary>
-        public static void UsedStamp(RectTransform card, Vector2 size)
-        {
-            var stamp = SundownArt.NewRect("Used", card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            stamp.sizeDelta = new Vector2(size.x * 0.86f, size.y * 0.2f);
-            stamp.localEulerAngles = new Vector3(0f, 0f, 14f);
-            SundownArt.Rounded(stamp.gameObject.AddComponent<Image>(), UITheme.Cream, 6).raycastTarget = false;
-            var label = MakeLabel(stamp, "Text", size.y * 0.12f, FontStyles.Bold, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            label.text = "USED";
-            label.color = UITheme.Brick;
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 6f;
-            label.fontSizeMax = size.y * 0.14f;
         }
 
         /// <summary>

@@ -14,11 +14,30 @@ namespace TDTS.UI
         public const int Count = 6;
         private const string Pref = "TDTS.Look";
 
-        /// <summary>Your character on this device: 0-5, or -1 if you haven't picked one.</summary>
+        /// <summary>
+        /// Your character on this device, 0-5. It's the same setting as the profile's character (1-6), so the
+        /// lobby mirror, the profile screen and your portrait always agree. An older "TDTS.Look" pick is moved
+        /// into the profile the first time it's read.
+        /// </summary>
         public static int Saved
         {
-            get => Mathf.Clamp(PlayerPrefs.GetInt(Pref, -1), -1, Count - 1);
-            set { PlayerPrefs.SetInt(Pref, Mathf.Clamp(value, -1, Count - 1)); PlayerPrefs.Save(); }
+            get
+            {
+                var profile = TDTS.Data.PlayerProfile.Current;
+                if (PlayerPrefs.HasKey(Pref))
+                {
+                    int old = PlayerPrefs.GetInt(Pref, -1);
+                    PlayerPrefs.DeleteKey(Pref);
+                    if (old >= 0 && old < Count) { profile.character = old + 1; profile.SaveLook(); }
+                }
+                return Mathf.Clamp(profile.character, 1, Count) - 1;
+            }
+            set
+            {
+                var profile = TDTS.Data.PlayerProfile.Current;
+                profile.character = Mathf.Clamp(value, 0, Count - 1) + 1;
+                profile.SaveLook();
+            }
         }
 
         /// <summary>

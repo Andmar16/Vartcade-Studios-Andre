@@ -63,8 +63,10 @@ namespace TDTS.UI
             IGameView gm = GameView.Current;
             GameState state = gm.CurrentState;
 
-            dayButtons.SetActive(state == GameState.DayPhase);
-            nightButtons.SetActive(state == GameState.NightPhase);
+            // Design feedback (Nov 25): in the room layout cards are dragged and clicked; no action buttons
+            bool buttons = TableRoom.Current == null;
+            dayButtons.SetActive(buttons && state == GameState.DayPhase);
+            nightButtons.SetActive(buttons && state == GameState.NightPhase);
 
             // Eyes closed: hide the table while someone else takes a Night or Blackout turn.
             // Right after your own turn, wait a moment so you can still see your last peek.

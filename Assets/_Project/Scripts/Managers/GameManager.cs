@@ -40,7 +40,11 @@ namespace TDTS.Managers
         public const int StartingHandSize = 2;
         public const int MaxPlayers = 6;
         public const int RondoStartDay = 6;
-        public const int BunkerSeats = 2; // seats in the bunker at Sundown, for any table size
+        /// <summary>
+        /// Seats in the bunker at Sundown: 2, or 3 with 5-6 players (balance report Nov 9, rule h: at 6 players
+        /// each player's chance goes from about 30% to 45%). Decided Dec 1, matching the team's beta.
+        /// </summary>
+        public static int BunkerSeatsFor(int playerCount) => playerCount >= 5 ? 3 : 2;
         public const int SupplyToSurvive = 3; // different Supply kinds needed to qualify for a seat
         public const int PurgeCount = 5;
 
@@ -218,6 +222,8 @@ namespace TDTS.Managers
 
         private void Update()
         {
+            if (InNightPause && Time.time >= nightPauseUntil) FinishNightPause();
+
             // R9: no answer in time counts as a decline
             if (pendingTrade != null && Time.time - tradeOfferedAt > TradeTimeoutSeconds)
             {
@@ -280,8 +286,8 @@ namespace TDTS.Managers
             deck.RemoveAt(keyAt);
             deck.Insert(rng.Next(deck.Count / 2, deck.Count + 1), keyCard); // the end of the list is the top
 
-            // The bunker always has 2 seats, whatever the table size (decided Nov 30)
-            bunkerCapacity = BunkerSeats;
+            // 2 seats, 3 with 5-6 players
+            bunkerCapacity = BunkerSeatsFor(players.Count);
 
             // S4: deal one card at a time around the table
             foreach (var p in players) p.hand.Clear();
@@ -348,7 +354,13 @@ namespace TDTS.Managers
         }
 
         /// <summary>A line only this player sees, like "finish your moves first" or a Flashlight result.</summary>
-        private void Tell(PlayerData player, string line) => AddLog(new LogEntry { text = line, viewer = player });
+        private void Tell(PlayerData player, string line)
+        {
+            AddLog(new LogEntry { text = line, viewer = player });
+            if (player != null && player == localPlayer) OnRefused?.Invoke(line); // the UI shakes (and after 5, explains)
+        }
+
+        public event Action<string> OnRefused;
 
         /// <summary>
         /// Logs a player's action. With eyes closed (Night, Blackout) only the acting player
@@ -412,12 +424,6 @@ namespace TDTS.Managers
             }
             if (!HasAction(player)) return false;
 
-            // R4: the last Night action must be a peek if you haven't peeked yet
-            if (phase == GameState.NightPhase && !isPeek && MustPeekNow(player))
-            {
-                Tell(player, "You must peek at least once tonight. Tap one of your cards, then Peek.");
-                return false;
-            }
             return true;
         }
 
@@ -436,8 +442,35 @@ namespace TDTS.Managers
         {
             if (!limitActions) return;
             actionsLeft = Mathf.Max(0, actionsLeft - 1);
-            if (actionsLeft == 0) EndTurn();
+            if (actionsLeft == 0) EndTurnOrPause();
             else EndTurnIfStuck();
+        }
+
+        /// <summary>
+        /// Design feedback (Nov 25): a person's Night turn doesn't end the moment their last action lands.
+        /// It waits NightPauseSeconds so they can still look at what they just stole or swapped; Enter or the
+        /// skip button (PassForLocalPlayer) ends it sooner. Bots and Day turns move on straight away.
+        /// </summary>
+        public const float NightPauseSeconds = 10f;
+        private float nightPauseUntil = -1f;
+        public bool InNightPause => nightPauseUntil >= 0f;
+        public float NightPauseSecondsLeft => InNightPause ? Mathf.Max(0f, nightPauseUntil - Time.time) : 0f;
+
+        private void EndTurnOrPause()
+        {
+            if (currentState == GameState.NightPhase && IsHuman(ActivePlayer))
+            {
+                nightPauseUntil = Time.time + NightPauseSeconds;
+                OnTurnChanged?.Invoke();
+                return;
+            }
+            EndTurn();
+        }
+
+        private void FinishNightPause()
+        {
+            nightPauseUntil = -1f;
+            EndTurn();
         }
 
         /// <summary>
@@ -459,7 +492,7 @@ namespace TDTS.Managers
             if (currentState == GameState.NightPhase)
             {
                 return (othersHaveCards && !stoleOrSwapped)                          // Steal, Swap (one a night)
-                    || player.hand.Count > 0;                                        // Peek (or Play card)
+                    || player.hand.Any(c => c.HasNightBack);                        // a Night card (peeking is free)
             }
             return false;
         }
@@ -470,7 +503,7 @@ namespace TDTS.Managers
             PlayerData p = ActivePlayer;
             if (p == null || pendingTrade != null || HasAnyMove(p)) return;
             AddLog($"{p.playerName} has no moves left.");
-            EndTurn();
+            EndTurnOrPause();
         }
 
         // ---------- Day actions ----------
@@ -591,7 +624,10 @@ namespace TDTS.Managers
                 Tell(player, "Tap one of your cards first, then Peek.");
                 return false;
             }
-            if (!CanAct(player, GameState.NightPhase, "Peek", isPeek: true)) return false;
+            // Design feedback (Nov 26): peeking never costs a Night action, before or after your one action
+            if (currentState != GameState.NightPhase) { Tell(player, "Peek is a Night action."); return false; }
+            if (player != ActivePlayer) { Tell(player, $"It's {ActivePlayer?.playerName}'s turn."); return false; }
+            if (pendingTrade != null) return false;
 
             CardData card = player.hand[handIndex];
             bool stealPeek = card == stolenThisTurn && peeksThisTurn == 0; // R7
@@ -608,8 +644,7 @@ namespace TDTS.Managers
             OnHandsChanged?.Invoke(); // selection stays: no card moved
             OnPeeked?.Invoke(player, handIndex);
             if (player == localPlayer) OnLocalPeek?.Invoke(handIndex);
-            SpendAction();
-            return true;
+            return true; // free: the 10 s Night pause only starts after a Steal, Swap or Night card
         }
 
         /// <summary>Only one Steal or Swap a night; the other action is for peeking (or playing a card).</summary>
@@ -654,7 +689,7 @@ namespace TDTS.Managers
         }
 
         /// <summary>P9 Swap: your chosen card for a random face-down card from the target (Night).</summary>
-        public bool SwapWith(PlayerData player, int handIndex, PlayerData target)
+        public bool SwapWith(PlayerData player, int handIndex, PlayerData target, int theirCardIndex = -1)
         {
             if (!CanAct(player, GameState.NightPhase, "Swap") || !CanStealOrSwap(player)) return false;
 
@@ -676,7 +711,14 @@ namespace TDTS.Managers
 
             CardData mine = player.hand[handIndex];
             player.hand.RemoveAt(handIndex);
-            CardData theirs = TakeRandomCard(target);
+            // The player picks which face-down card they take (design feedback); bots and old callers get a random one
+            CardData theirs;
+            if (theirCardIndex >= 0 && theirCardIndex < target.hand.Count)
+            {
+                theirs = target.hand[theirCardIndex];
+                target.hand.RemoveAt(theirCardIndex);
+            }
+            else theirs = TakeRandomCard(target);
             GiveCard(player, theirs);
             GiveCard(target, mine);
             stoleOrSwapped = true;
@@ -702,11 +744,6 @@ namespace TDTS.Managers
             bool isDay = currentState == GameState.DayPhase;
             string cardName = isDay ? card.FrontName : card.BackName;
 
-            if (isDay && card.HasMorningFront && card.frontUsed)
-            {
-                Tell(player, $"You've already used this {cardName}. The card stays in your hand, and its back still counts.");
-                return false;
-            }
 
             bool allowed =
                 (isDay && card.HasMorningFront) ||
@@ -743,15 +780,10 @@ namespace TDTS.Managers
                 return false;
             }
 
-            if (isDay)
-            {
-                card.frontUsed = true; // a played Morning card stays in hand, so its back still counts
-            }
-            else
-            {
-                player.hand.RemoveAt(handIndex);
-                discardPile.Add(card);
-            }
+            // Design feedback (Nov 26): an action card is discarded once it's used, Morning or Night
+            card.frontUsed = isDay;
+            player.hand.RemoveAt(handIndex);
+            discardPile.Add(card);
 
             LogAction(player, target == player ? $"{player.playerName} played {cardName} on their own hand."
                 : target != null ? $"{player.playerName} played {cardName} on {target.playerName}."
@@ -873,6 +905,13 @@ namespace TDTS.Managers
         {
             if (player == null || player != ActivePlayer || pendingTrade != null) return false;
 
+            // Enter / the skip button during the Night pause ends the turn now
+            if (InNightPause)
+            {
+                FinishNightPause();
+                return true;
+            }
+
             if (IsHuman(player) && HasAnyMove(player))
             {
                 Tell(player, "Finish your moves first.");
@@ -895,6 +934,7 @@ namespace TDTS.Managers
         public void DrawForLocalPlayer() { DrawCard(LocalPlayer); }
         public void StealForLocalPlayer(int victimCardIndex) { StealFrom(LocalPlayer, selectedTarget, victimCardIndex); }
         public void SwapSelectedForLocalPlayer() { SwapWith(LocalPlayer, selectedCardIndex, selectedTarget); }
+        public void SwapForLocalPlayer(int theirCardIndex) { SwapWith(LocalPlayer, selectedCardIndex, selectedTarget, theirCardIndex); }
         public void PassForLocalPlayer() { PassTurn(LocalPlayer); }
         public void TradeSelectedForLocalPlayer(int wantedIndex) { OfferTrade(LocalPlayer, selectedCardIndex, selectedTarget, wantedIndex); }
         // Kept so the old Skip button binding still compiles; at Night it now ends your turn.
@@ -980,7 +1020,7 @@ namespace TDTS.Managers
                 return;
             }
 
-            actionsLeft = isDay ? 1 : 2;
+            actionsLeft = 1; // design feedback (Nov 26): one Night action; peeks are free
             OnTargetChanged?.Invoke();
             OnTurnChanged?.Invoke();
             EndTurnIfStuck();
@@ -989,6 +1029,7 @@ namespace TDTS.Managers
         /// <summary>Steps 5 and 9 (G16): next player who hasn't gone this phase, or end the phase.</summary>
         private void EndTurn()
         {
+            nightPauseUntil = -1f;
             if (currentState != GameState.DayPhase && currentState != GameState.NightPhase) return;
 
             for (int step = 1; step < players.Count; step++)
@@ -1231,7 +1272,7 @@ namespace TDTS.Managers
             }
             else if (next == GameState.NightPhase)
             {
-                AddLog("Night falls. Eyes closed: each player takes 2 actions, peeks at least once, and may Steal or Swap once.");
+                AddLog("Night falls. Eyes closed: each player peeks as much as they like, then takes one action: Steal, Swap or a Night card.");
             }
             else if (next == GameState.Sundown)
             {

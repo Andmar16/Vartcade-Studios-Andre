@@ -200,3 +200,32 @@ amount.
 - **The default Bunker Top** gets the shop clothes' canvas treatment in its own grey.
 - **Headband / cat ears:** a plain semicircle sized to each head (side to side, ends at the top of the forehead, top
   just inside the crown, under C6's hair dip).
+
+## Merged with the team beta (Dec 1)
+
+`update-layout` now includes `feature/feedback-and-public-lobby` (24 commits, to 3ad5825, Nov 26). Andre picked
+"merge the beta into ours" and "2 seats, or 3 with 5-6 players".
+
+**Rules now (from the beta):** one Night action; peeks are free and optional; a 10 s pause after your Night action;
+Swap lets you pick which of their cards you take; a used Morning card is discarded. **Seats:** 2, or 3 with 5-6
+players (`GameManager.BunkerSeatsFor`, the balance report's rule h). The Sundown reveal and our ending stay.
+
+**How the seven conflicts were settled**
+
+| File | Kept |
+|---|---|
+| SessionManager | The beta's Relay retry (Singapore first), public list and Quick Play; our "Bunker ni ..." names, READY, look and wear. Both lobbies' calls are there. |
+| TableRoom | The beta's table (board layout, RoomProps, RoomLife, TableInput, RondoOverlay); ours added on top: seats 4-5, the shop mat, look and wear on the puppets, the lamp creak. |
+| PlayerZoneController | The beta's cards-on-the-table spots, drag targets, hop/flinch; ours: 4-5 opponents and look/wear. |
+| Puppet | The beta's puppet (suit number, hop, flinch, thinking, look-at); ours: the chosen character and `Dress`. |
+| LobbyController | The beta's board-02 lobby as the fallback; it still hands over to LobbyV3 (corkboard) when its art is present. Guests there count as ready when they sit. |
+| MainMenuController | Our mirror (wear) and CANS; the caption moves onto the red awning (beta feedback). |
+| GameOverController | Ours (the count, Key reveal, bunker). It now reads the table's seat count; three winners stand closer together. |
+
+**Joined up:** `PlayerLook.Saved` is now the profile's character (`PlayerProfile.character`), so the lobby mirror,
+the profile screen and the portrait agree. An old "TDTS.Look" pick moves into the profile once.
+
+**To check in Unity:** 5-6 player games. The beta's table has the END TURN column on the right and the Rondo in the
+right wall frame, where Option B's end seats were. In a game, 4 or 5 opponents now sit along the back edge, a bit
+smaller (`TableRoom.GameSeatX`); the lobby's waiting room still shows Option B. The beta's emote wheel and centred
+Rondo spin are still in; they will be replaced by the approved quick-chat wheel and the full-screen Rondo event.

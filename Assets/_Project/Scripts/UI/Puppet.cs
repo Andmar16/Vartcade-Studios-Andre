@@ -8,24 +8,24 @@ using static TDTS.UI.SundownArt;
 namespace TDTS.UI
 {
     /// <summary>
-    /// The shared placeholder puppet from the wireframes: a cutout figure in a teal jumpsuit with its
-    /// seat number on the chest. Thin or big body. It breathes, blinks, looks toward the pointer and
-    /// now and then checks its wristwatch. Drawn in code; final avatar art replaces it later.
+    /// The placeholder puppet from the wireframe boards, built to the same numbers as the HTML rig:
+    /// thin body 94 x 140 or big body 124 x 148 (board px), a teal jumpsuit with a grey zip and the seat
+    /// number in red, a round head with a hair cap, dot eyes and a flat mouth, all outlined in charcoal.
+    /// It breathes, blinks, looks toward the pointer and closes its eyes at Night. Final avatar art
+    /// replaces it later.
     /// </summary>
     public class Puppet : MonoBehaviour
     {
-        private RectTransform body;
-        private RectTransform head;
-        private RectTransform eyes;
-        private RectTransform leftEye, rightEye;
-        private RectTransform watchArm;
-        private float nextBlink;
-        private float blinkUntil;
-        private float nextWatch;
-        private float watchUntil;
-        private float phase;
+        private RectTransform body, head, eyes, leftEye, rightEye;
+        private float nextBlink, blinkUntil, phase;
 
         public bool EyesClosed { get; set; }
+
+        /// <summary>Their turn: they bob and tilt their head, thinking it over.</summary>
+        public bool Active { get; set; }
+
+        /// <summary>Where they look (world point). Null: they follow your pointer.</summary>
+        public Vector3? LookTarget { get; set; }
 
         // ---------- The design team's characters (Resources/Puppets) ----------
         // Parts from the team's PSD drafts (head, torso, front arm), coloured and set in a teal Silong jumpsuit.
@@ -110,20 +110,81 @@ namespace TDTS.UI
 
         private static Sprite PartSprite(Variant v, string part) => Resources.Load<Sprite>($"Puppets/{v.key}_{part}");
 
-        private static readonly Color[] Skins =
-        {
-            new Color32(0xE8, 0xB0, 0x86, 255), new Color32(0xC6, 0x8A, 0x5E, 255), new Color32(0x8D, 0x5A, 0x3B, 255),
-        };
-        private static readonly Color[] Hair =
-        {
-            new Color32(0x4A, 0x2E, 0x1E, 255), new Color32(0x22, 0x1A, 0x16, 255), new Color32(0x7A, 0x4E, 0x2A, 255),
-        };
+        private RectTransform watchArm;
+        private float nextWatch, watchUntil;
 
-        /// <summary>Builds a puppet standing on its feet at the given anchor point. Height is in reference pixels.</summary>
-        public static Puppet Create(Transform parent, Vector2 anchor, int seat, float height = 300f, bool big = false)
+
+        private RectTransform root, mouth;
+        private Vector2 headHome, rootHome;
+        private bool homeSet;
+        private float hopStart = -10f, flinchStart = -10f, active;
+
+        /// <summary>Changes the number printed on their suit.</summary>
+        public void SetNumber(int number)
+        {
+            var label = body != null ? body.Find("Seat")?.GetComponent<TMPro.TextMeshProUGUI>() : null;
+            if (label != null) label.text = number.ToString("00");
+        }
+
+        /// <summary>No number on the suit (your own portrait).</summary>
+        public void HideNumber()
+        {
+            var label = body != null ? body.Find("Seat")?.GetComponent<TMPro.TextMeshProUGUI>() : null;
+            if (label != null) label.text = "";
+        }
+
+        /// <summary>A happy little jump (they just got a card).</summary>
+        public void Hop() { if (!GameSettings.ReduceMotion) { Lift(); hopStart = Time.unscaledTime; } }
+
+        /// <summary>A startled shake with a gasp (they just lost a card).</summary>
+        public void Flinch() { if (!GameSettings.ReduceMotion) { Lift(); flinchStart = Time.unscaledTime; } }
+
+        // The puppet's own spot, noted when a hop or flinch starts (something else may have placed it)
+        private void Lift()
+        {
+            if (!homeSet) rootHome = root.anchoredPosition;
+            homeSet = true;
+        }
+
+        private RectTransform bubble;
+        private bool big;
+
+        /// <summary>
+        /// Board 05-2: the active player's "..." thought bubble (cream, 2 px border, radius 14, bold 14),
+        /// at left 88 (big 118), top -14 of the puppet box.
+        /// </summary>
+        public bool Thinking
+        {
+            get => bubble != null && bubble.gameObject.activeSelf;
+            set
+            {
+                if (value && bubble == null)
+                {
+                    bubble = Board.Box(transform, "Thinking", big ? 118f : 88f, -14f, 36f, 21f, UITheme.Cream, 14f, UITheme.Charcoal, 2f);
+                    Board.Text(bubble, "Dots", "...", 0f, -4f, 36f, 21f, 14f, UITheme.Charcoal, bold: true, align: TextAlignmentOptions.Top);
+                }
+                if (bubble != null) bubble.gameObject.SetActive(value);
+            }
+        }
+
+        private static readonly Color Outline = Board.Hex("#13191D");
+        private static readonly Color Suit = Board.Hex("#4E7C86");
+        private static readonly Color Zip = Board.Hex("#7A8C90");
+        private static readonly Color Number = Board.Hex("#E0303A");
+        private static readonly Color[] Skins = { Board.Hex("#B98256"), Board.Hex("#E0B08A") };
+        private static readonly Color[] Hair = { Board.Hex("#2A1A12"), Board.Hex("#2A2A2A"), Board.Hex("#7A4A2A") };
+
+        /// <summary>
+        /// Builds a puppet standing at the anchor point (bottom centre). Height is in reference pixels;
+        /// the board's own puppets are 210 (thin) and 222 (big) at scale 1.
+        /// </summary>
+        public static Puppet Create(Transform parent, Vector2 anchor, int seat, float height = 210f, bool big = false)
             => Create(parent, anchor, seat, height, big, false);
 
-        /// <summary>As above; faceRight turns the puppet to look the other way (seats on the left of the table).</summary>
+        /// <summary>
+        /// As above. With the design team's cast in Resources/Puppets the puppet is their paper character
+        /// (C1-C6 by seat); otherwise the wireframe's shape puppet. faceRight turns it to look the other way.
+        /// </summary>
         public static Puppet Create(Transform parent, Vector2 anchor, int seat, float height, bool big, bool faceRight)
             => Create(parent, anchor, seat, height, big, faceRight, -1);
 
@@ -134,58 +195,69 @@ namespace TDTS.UI
         /// <summary>As above, dressed in a shop look (Wardrobe.Look; null = the default top).</summary>
         public static Puppet Create(Transform parent, Vector2 anchor, int seat, float height, bool big, bool faceRight, int look, Wardrobe.Look wear)
         {
+            float w = big ? 124f : 94f, h = big ? 148f : 140f;
             var root = NewRect($"Puppet{seat:00}", parent, anchor, anchor, Vector2.zero, Vector2.zero);
             root.pivot = new Vector2(0.5f, 0f);
-            float width = height * (big ? 0.62f : 0.46f);
-            root.sizeDelta = new Vector2(width, height);
             var puppet = root.gameObject.AddComponent<Puppet>();
 
             Variant variant = look >= 0 ? Variants[look % Variants.Length] : PickVariant(seat, big);
-            Sprite torso = PartSprite(variant, "torso"), arm = PartSprite(variant, "arm"), head = PartSprite(variant, "head");
-            if (torso != null && arm != null && head != null)
+            Sprite torso = PartSprite(variant, "torso"), arm = PartSprite(variant, "arm"), headArt = PartSprite(variant, "head");
+            if (torso != null && arm != null && headArt != null)
             {
                 root.sizeDelta = new Vector2(height * variant.aspect, height);
-                puppet.BuildDrawn(root, seat, height, variant, torso, arm, head);
+                puppet.BuildDrawn(root, seat, height, variant, torso, arm, headArt);
             }
-            else puppet.Build(root, seat, width, height, big);
+            else
+            {
+                root.sizeDelta = new Vector2(w * Board.S, h * Board.S);
+                float scale = height / (h * Board.S);
+                root.localScale = new Vector3(scale, scale, 1f);
+                puppet.Build(root, seat, big);
+            }
             if (wear != null) puppet.Dress(wear);
             if (faceRight) puppet.FaceRight();
             return puppet;
         }
 
-        private void Build(RectTransform root, int seat, float width, float height, bool big)
+        private void Build(RectTransform root, int seat, bool big)
         {
-            Color skin = Skins[(seat - 1 + Skins.Length * 10) % Skins.Length];
-            Color hair = Hair[(seat + 1) % Hair.Length];
             phase = seat * 1.7f;
+            this.big = big;
+            this.root = root;
+            Color skin = Skins[(seat + 1) % Skins.Length];
+            Color hair = Hair[seat % Hair.Length];
 
-            // Body: a rounded jumpsuit with a darker zip seam and the seat number
-            body = Part(root, "Body", new Vector2(0.5f, 0f), new Vector2(width, height * 0.62f), UITheme.Teal, width * 0.45f, new Vector2(0.5f, 0f));
-            Part(body, "Seam", new Vector2(0.5f, 0f), new Vector2(Mathf.Max(3f, width * 0.03f), height * 0.56f), UITheme.TealDark, 0f, new Vector2(0.5f, 0f));
-            var number = NewText("Seat", body, height * 0.075f, FontStyles.Bold, TextAlignmentOptions.Center,
-                new Vector2(0.08f, 0.55f), new Vector2(0.48f, 0.8f), Vector2.zero, Vector2.zero);
-            number.text = seat.ToString("00");
-            number.color = UITheme.Brick;
+            // Body: border-box 74 x 84 (big 104 x 84), corners 26 on top and 6 below, 3 px outline
+            float bodyW = big ? 104f : 74f, bodyTop = big ? 56f : 48f;
+            body = Board.Box(root, "Body", 10f, bodyTop, bodyW, 84f, Suit, 26f, Outline, 3f, 6f);
+            body.pivot = new Vector2(0.5f, 0f);
+            body.anchoredPosition += new Vector2(body.sizeDelta.x / 2f, -body.sizeDelta.y);
+            Board.Rect(body, "Zip", 3f + (bodyW - 6f) / 2f, 9f, 3f, 70f).gameObject.AddComponent<Image>().color = Zip;
+            Board.Text(body, "Seat", seat.ToString("00"), 13f, 23f, 40f, 20f, 15f, Number, BoardFont.Body, bold: true);
 
-            // Arm that lifts to check the watch
-            watchArm = Part(body, "Arm", new Vector2(big ? 0.9f : 0.86f, 0.78f), new Vector2(width * 0.16f, height * 0.36f),
-                UITheme.TealDark, width * 0.1f, new Vector2(0.5f, 1f));
-            Part(watchArm, "Watch", new Vector2(0.5f, 0.08f), new Vector2(width * 0.15f, width * 0.1f), UITheme.Gold, 3f, new Vector2(0.5f, 0.5f));
+            // Head: 56 (big 64) round, 3 px outline; hair cap over the top
+            float headSize = big ? 64f : 56f, headLeft = big ? 30f : 19f;
+            head = Board.Ellipse(root, "Head", headLeft, 0f, headSize, headSize, skin, Outline, 3f);
+            float hairH = big ? 26.88f : 23.52f;
+            Board.Box(head, "Hair", 0f, 0f, headSize, hairH + 3f, hair, headSize / 2f, Outline, 3f, 8f);
 
-            // Head with hair, eyes and a flat mouth
-            float headSize = width * (big ? 0.62f : 0.78f);
-            head = Part(root, "Head", new Vector2(0.5f, 0.58f), new Vector2(headSize, headSize), skin, 0f, new Vector2(0.5f, 0f), circle: true);
-            Part(head, "Hair", new Vector2(0.5f, 1f), new Vector2(headSize * 1.04f, headSize * 0.42f), hair, headSize * 0.4f, new Vector2(0.5f, 1f));
-            eyes = NewRect("Eyes", head, new Vector2(0.5f, 0.48f), new Vector2(0.5f, 0.48f), Vector2.zero, Vector2.zero);
-            float eye = headSize * 0.11f;
-            leftEye = Part(eyes, "EyeL", new Vector2(0.5f, 0.5f), new Vector2(eye, eye), UITheme.Charcoal, 0f, new Vector2(0.5f, 0.5f), circle: true);
-            leftEye.anchoredPosition = new Vector2(-headSize * 0.17f, 0f);
-            rightEye = Part(eyes, "EyeR", new Vector2(0.5f, 0.5f), new Vector2(eye, eye), UITheme.Charcoal, 0f, new Vector2(0.5f, 0.5f), circle: true);
-            rightEye.anchoredPosition = new Vector2(headSize * 0.17f, 0f);
-            Part(head, "Mouth", new Vector2(0.5f, 0.26f), new Vector2(headSize * 0.22f, Mathf.Max(2f, headSize * 0.035f)), UITheme.Charcoal, 0f, new Vector2(0.5f, 0.5f));
+            eyes = Board.Rect(head, "Eyes", 0f, 0f, headSize, headSize);
+            float eyeY = (big ? 24.32f : 25.2f) + 3f;
+            leftEye = Board.Ellipse(eyes, "EyeL", (big ? 19.2f : 15.68f) + 3f, eyeY, 7f, 7f, Outline);
+            rightEye = Board.Ellipse(eyes, "EyeR", (big ? 39.68f : 33.6f) + 3f, eyeY, 7f, 7f, Outline);
+            foreach (RectTransform eye in new[] { leftEye, rightEye }) eye.pivot = new Vector2(0.5f, 0.5f);
+            leftEye.anchoredPosition += new Vector2(3.5f * Board.S, -3.5f * Board.S);
+            rightEye.anchoredPosition += new Vector2(3.5f * Board.S, -3.5f * Board.S);
+            Board.Box(head, "Mouth", (big ? 24.32f : 21.28f) + 3f, (big ? 46.08f : 40.32f) + 3f, big ? 16.64f : 14.56f, 3f, Outline, 1.5f);
 
             nextBlink = Time.unscaledTime + Random.Range(1.5f, 4f);
-            nextWatch = Time.unscaledTime + Random.Range(10f, 18f);
+            mouth = (RectTransform)head.Find("Mouth");
+            if (mouth != null) mouth.pivot = new Vector2(0.5f, 0.5f);
+            if (mouth != null) mouth.anchoredPosition += new Vector2(mouth.sizeDelta.x / 2f, -mouth.sizeDelta.y / 2f);
+            headHome = head.anchoredPosition;
+            head.pivot = new Vector2(0.5f, 0.5f);
+            head.anchoredPosition += new Vector2(head.sizeDelta.x / 2f, -head.sizeDelta.y / 2f);
+            headHome = head.anchoredPosition;
         }
 
         private void BuildDrawn(RectTransform root, int seat, float height, Variant v, Sprite torso, Sprite arm, Sprite headSprite)
@@ -194,6 +266,7 @@ namespace TDTS.UI
             variant = v;
             bareTorso = torso;
             bareArm = arm;
+            this.root = root;
             phase = seat * 1.7f;
 
             // Long hair hangs behind the shoulders; it turns about the same neck point as the head
@@ -316,26 +389,33 @@ namespace TDTS.UI
         private void UpdateDrawn(float t, bool still)
         {
             float breath = still ? 0f : Mathf.Sin(t * 1.6f + phase);
-            body.localScale = new Vector3(1f, 1f + breath * 0.012f, 1f);
-            head.anchoredPosition = new Vector2(0f, breath * 2f);
+            active = Mathf.MoveTowards(active, Active && !still ? 1f : 0f, Time.unscaledDeltaTime * 3f);
+            float tilt = Reactions(t, out float squash, out float gasp);
+            float bob = active * Mathf.Abs(Mathf.Sin(t * 4.4f + phase)) * 0.012f * root.rect.height;
+            body.localScale = new Vector3(1f + squash, (1f + breath * 0.012f + active * 0.025f * Mathf.Sin(t * 5f + phase)) * (1f - squash), 1f);
+            head.anchoredPosition = new Vector2(0f, breath * 2f + bob);
 
             if (t >= nextBlink)
             {
                 blinkUntil = t + 0.12f;
                 nextBlink = t + Random.Range(2f, 5f);
             }
-            bool closed = EyesClosed || t < blinkUntil;
+            bool closed = EyesClosed || t < blinkUntil || gasp > 0.6f;
             lidLeft.SetActive(closed);
             lidRight.SetActive(closed);
 
-            // The head tilts a little toward the pointer
-            float tilt = 0f;
-            if (!still && !EyesClosed && Mouse.current != null)
+            // The head tilts toward whoever is playing (or the pointer), and wobbles on their own turn
+            float look = 0f;
+            if (!still && !EyesClosed)
             {
-                Vector2 screen = RectTransformUtility.WorldToScreenPoint(null, head.position);
-                tilt = Mathf.Clamp((Mouse.current.position.ReadValue().x - screen.x) / 400f, -1f, 1f) * (mirrored ? 4f : -4f);
+                Vector2 headScreen = RectTransformUtility.WorldToScreenPoint(null, head.position);
+                if (LookTarget.HasValue)
+                    look = Mathf.Clamp((RectTransformUtility.WorldToScreenPoint(null, LookTarget.Value).x - headScreen.x) / 400f, -1f, 1f) * (mirrored ? 6f : -6f);
+                else if (Mouse.current != null)
+                    look = Mathf.Clamp((Mouse.current.position.ReadValue().x - headScreen.x) / 400f, -1f, 1f) * (mirrored ? 4f : -4f);
             }
-            float z = Mathf.LerpAngle(head.localEulerAngles.z, tilt + breath * 0.6f, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
+            look += active * Mathf.Sin(t * 2.2f + phase) * 6f + tilt;
+            float z = Mathf.LerpAngle(head.localEulerAngles.z, look + breath * 0.6f, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
             head.localEulerAngles = new Vector3(0f, 0f, z);
 
             // The long hair follows the head and swings a little behind it
@@ -353,7 +433,25 @@ namespace TDTS.UI
                 nextWatch = t + Random.Range(12f, 20f);
             }
             float lift = t < watchUntil ? Mathf.Sin(Mathf.InverseLerp(watchUntil - 1.6f, watchUntil, t) * Mathf.PI) : 0f;
-            watchArm.localEulerAngles = new Vector3(0f, 0f, lift * 28f);
+            watchArm.localEulerAngles = new Vector3(0f, 0f, lift * 28f + gasp * 18f);
+        }
+
+        /// <summary>Hop and flinch: moves the whole puppet; returns extra head tilt, the landing squash and the gasp (0..1).</summary>
+        private float Reactions(float t, out float squash, out float gasp)
+        {
+            float hop = 0f, shake = 0f, tilt = 0f;
+            squash = gasp = 0f;
+            float unit = root.rect.height / 160f; // the same feel at any puppet size
+            float ht = (t - hopStart) / 0.45f;
+            if (ht >= 0f && ht < 1f) { hop = Mathf.Sin(ht * Mathf.PI) * 26f * unit; squash = ht > 0.8f ? Mathf.Sin((ht - 0.8f) / 0.2f * Mathf.PI) * 0.08f : 0f; }
+            float ft = (t - flinchStart) / 0.6f;
+            if (ft >= 0f && ft < 1f) { shake = Mathf.Sin(ft * Mathf.PI * 7f) * (1f - ft) * 7f * unit; gasp = 1f - ft; tilt = (1f - ft) * 12f; }
+            if (homeSet)
+            {
+                root.anchoredPosition = rootHome + new Vector2(shake, hop);
+                if ((ht < 0f || ht >= 1f) && (ft < 0f || ft >= 1f)) { root.anchoredPosition = rootHome; homeSet = false; }
+            }
+            return tilt;
         }
 
         private void Update()
@@ -363,56 +461,56 @@ namespace TDTS.UI
                 UpdateDrawn(Time.unscaledTime, GameSettings.ReduceMotion);
                 return;
             }
-
             float t = Time.unscaledTime;
             bool still = GameSettings.ReduceMotion;
 
-            // Breathe: the body swells a little, the head rides on top
             float breath = still ? 0f : Mathf.Sin(t * 1.6f + phase);
-            body.localScale = new Vector3(1f, 1f + breath * 0.015f, 1f);
-            head.anchoredPosition = new Vector2(0f, breath * 2f);
+            active = Mathf.MoveTowards(active, Active && !still ? 1f : 0f, Time.unscaledDeltaTime * 3f);
+            body.localScale = new Vector3(1f, 1f + breath * 0.015f + active * 0.03f * Mathf.Sin(t * 5f + phase), 1f);
 
-            // Blink every 2 to 5 s (eyes stay shut while EyesClosed)
+            // Their turn: the head bobs and tilts side to side; idle heads drift a touch
+            float tilt = still ? 0f : Mathf.Sin(t * 0.7f + phase) * 2f + active * Mathf.Sin(t * 2.2f + phase) * 7f;
+            float bob = active * Mathf.Abs(Mathf.Sin(t * 4.4f + phase)) * 5f * Board.S;
+
+            // Hop: up and back down in 0.45 s with a squash on landing
+            float hop = 0f, squash = 0f;
+            float ht = (t - hopStart) / 0.45f;
+            if (ht >= 0f && ht < 1f) { hop = Mathf.Sin(ht * Mathf.PI) * 26f * Board.S; squash = ht > 0.8f ? Mathf.Sin((ht - 0.8f) / 0.2f * Mathf.PI) * 0.08f : 0f; }
+            // Flinch: a shake that dies away, head thrown back, mouth an "O"
+            float shake = 0f, gasp = 0f;
+            float ft = (t - flinchStart) / 0.6f;
+            if (ft >= 0f && ft < 1f) { shake = Mathf.Sin(ft * Mathf.PI * 7f) * (1f - ft) * 7f * Board.S; gasp = 1f - ft; tilt += (1f - ft) * 12f; }
+
+            if (homeSet)
+            {
+                root.anchoredPosition = rootHome + new Vector2(shake, hop);
+                if ((ht < 0f || ht >= 1f) && (ft < 0f || ft >= 1f)) { root.anchoredPosition = rootHome; homeSet = false; }
+            }
+            body.localScale = new Vector3(body.localScale.x * (1f + squash), body.localScale.y * (1f - squash), 1f);
+            head.anchoredPosition = headHome + new Vector2(0f, bob);
+            head.localEulerAngles = new Vector3(0f, 0f, tilt);
+            if (mouth != null) mouth.localScale = new Vector3(1f - gasp * 0.4f, 1f + gasp * 2.2f, 1f);
+
             if (t >= nextBlink)
             {
                 blinkUntil = t + 0.12f;
                 nextBlink = t + Random.Range(2f, 5f);
             }
-            float open = EyesClosed || t < blinkUntil ? 0.12f : 1f;
-            leftEye.localScale = rightEye.localScale = new Vector3(1f, open, 1f);
+            float open = EyesClosed || t < blinkUntil ? 0.15f : 1f;
+            leftEye.localScale = rightEye.localScale = new Vector3(EyesClosed ? 1.6f : 1f, open, 1f);
 
-            // Look toward the pointer
             Vector2 look = Vector2.zero;
-            if (Mouse.current != null && Screen.width > 0 && !EyesClosed)
+            if (LookTarget.HasValue && !EyesClosed && !still)
+            {
+                Vector3 local = root.InverseTransformPoint(LookTarget.Value) - root.InverseTransformPoint(head.position);
+                look = Vector2.ClampMagnitude((Vector2)local / 120f, 1f);
+            }
+            else if (Mouse.current != null && !EyesClosed && !still)
             {
                 Vector2 screen = RectTransformUtility.WorldToScreenPoint(null, head.position);
                 look = Vector2.ClampMagnitude((Mouse.current.position.ReadValue() - screen) / 300f, 1f);
             }
-            eyes.anchoredPosition = Vector2.Lerp(eyes.anchoredPosition, look * head.rect.width * 0.06f, 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime));
-
-            // Now and then, lift the arm and glance at the watch
-            if (!still && t >= nextWatch)
-            {
-                watchUntil = t + 1.6f;
-                nextWatch = t + Random.Range(12f, 20f);
-            }
-            float lift = t < watchUntil ? Mathf.Sin(Mathf.InverseLerp(watchUntil - 1.6f, watchUntil, t) * Mathf.PI) : 0f;
-            watchArm.localEulerAngles = new Vector3(0f, 0f, lift * 110f);
-            if (lift > 0.3f) eyes.anchoredPosition = new Vector2(head.rect.width * 0.05f, -head.rect.width * 0.04f);
-        }
-
-        private static RectTransform Part(Transform parent, string name, Vector2 anchor, Vector2 size, Color color,
-            float cornerScale, Vector2 pivot, bool circle = false)
-        {
-            var rect = NewRect(name, parent, anchor, anchor, Vector2.zero, Vector2.zero);
-            rect.pivot = pivot;
-            rect.sizeDelta = size;
-            Image image = rect.gameObject.AddComponent<Image>();
-            if (circle) image.sprite = CircleSprite();
-            else if (cornerScale > 0f) Rounded(image, color, cornerScale);
-            image.color = color;
-            image.raycastTarget = false;
-            return rect;
+            eyes.anchoredPosition = Vector2.Lerp(eyes.anchoredPosition, look * 3f * Board.S, 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime));
         }
     }
 }

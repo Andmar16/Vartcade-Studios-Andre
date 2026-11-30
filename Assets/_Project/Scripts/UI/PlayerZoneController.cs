@@ -14,7 +14,7 @@ namespace TDTS.UI
     /// </summary>
     public class PlayerZoneController : MonoBehaviour
     {
-        [Tooltip("Seats after you in turn order (1-5). Where that is at the table depends on how many are playing: see TableRoom.SpotFor.")]
+        [Tooltip("Seats after you in turn order (1-5). Where that is at the table depends on how many are playing: see TableRoom.GameSeatX.")]
         [SerializeField] private int seatsAfterYou = 1;
         [SerializeField] private TextMeshProUGUI label;
         [SerializeField] private Color selectedColor = new Color32(0xE8, 0x82, 0x3A, 255);
@@ -31,8 +31,7 @@ namespace TDTS.UI
         private RectTransform puppetWindow;
         private Puppet puppet;
         private int puppetSeat;
-        private TableRoom.Spot spot, puppetSpot;
-        private bool placed;
+        private int placedFor, puppetFor; // how many opponents the zone and the puppet were placed for
 
         /// <summary>Used for the extra zones (seats 4 and 5) that TableRoom copies from the scene's right zone.</summary>
         public void SetSeat(int seatsAfter) => seatsAfterYou = seatsAfter;
@@ -47,6 +46,7 @@ namespace TDTS.UI
             if (button == null) button = gameObject.AddComponent<Button>();
             button.transition = Selectable.Transition.None;
             button.onClick.AddListener(OnClicked);
+            if (TableRoom.Current != null) HoverGlow.Add(gameObject, spread: 0.2f); // glows white on hover and as a drop target
 
             if (GameView.Current == null) return;
             GameView.Current.OnHandsChanged += Refresh;
@@ -69,6 +69,21 @@ namespace TDTS.UI
 
         private PlayerData GetPlayer() => GameView.Current.GetPlayerAfterLocal(seatsAfterYou);
 
+        /// <summary>The opponent sitting at this zone.</summary>
+        public PlayerData Player => GameView.Current?.GetPlayerAfterLocal(seatsAfterYou);
+
+        /// <summary>Glows while a card you're dragging can be dropped on this player.</summary>
+        public void Glow(bool on)
+        {
+            HoverGlow glow = GetComponent<HoverGlow>();
+            if (glow != null) glow.Highlight = on;
+            HoverGlow puppetGlow = puppet != null ? puppet.GetComponent<HoverGlow>() : null;
+            if (puppetGlow != null) puppetGlow.Highlight = on;
+        }
+
+        /// <summary>Same as tapping their cards: the close-up of this player (used when their character is clicked).</summary>
+        public void Open() => OnClicked();
+
         /// <summary>
         /// Tapping anywhere on their panel picks them as your target and opens a close-up of their
         /// cards. With no cards there's nothing to show, so the tap just picks (or un-picks) them.
@@ -77,6 +92,12 @@ namespace TDTS.UI
         {
             PlayerData p = GetPlayer();
             if (p == null) return;
+            // Design feedback: click an opponent to focus on them (and steal there at Night)
+            if (TableInput.Current != null)
+            {
+                TableInput.Current.OpenFocus(p);
+                return;
+            }
             if (GameView.Current.HandCount(p) == 0)
             {
                 GameView.Current.SelectTarget(p);
@@ -116,20 +137,16 @@ namespace TDTS.UI
             string botTag = BotController.Current != null ? BotController.Current.TagFor(p) : "";
             label.text = $"<b>{p.playerName}</b><size=60%>{botTag}</size>\n<size=65%>{cards}  ·  {status}</size>";
             ShowPuppet(turn);
-            LayOutCards(p.hand);
 
-            // Wireframe 03-2/03-3: no box in the room, just a small name tag with their cards on the
-            // table below it; the spot only glows when it's their turn or you've picked them
+            // Wireframe 03-2/03-3: the board's "Name · N cards" tag with their cards lying on the table
             if (TableRoom.Current != null)
             {
-                string tag = active ? "#D9822BEE" : "#13191DE6";
-                label.text = $"<mark={tag} padding=\"18,18,4,4\"><b>{p.playerName}</b>  <size=70%>{cards}</size></mark>";
-                if (background != null)
-                    background.color = GameView.Current.SelectedTarget == p ? new Color(UITheme.Gold.r, UITheme.Gold.g, UITheme.Gold.b, 0.28f)
-                        : active ? new Color(UITheme.Orange.r, UITheme.Orange.g, UITheme.Orange.b, 0.18f)
-                        : Color.clear;
+                label.text = "";
+                DrawBoardSpot(p.playerName + " · " + cards, p.hand, active, GameView.Current.SelectedTarget == p);
+                if (background != null) background.color = new Color(0f, 0f, 0f, 0f);
                 return;
             }
+            LayOutCards(p.hand);
 
             // Your pick for Trade / Steal wins over the "their turn" colour
             if (background != null)
@@ -138,19 +155,73 @@ namespace TDTS.UI
                     : normalColor;
         }
 
+        private RectTransform boardSpot;
+        private string boardSpotShown = "";
+        private int spotCount = -1;
+        private bool spotActive;
+
+        /// <summary>
+        /// Board 03: tag at (16,4) inside this zone (padding 3 10, radius 4, charcoal, bold 12; orange on
+        /// their turn), their cards from (4,32), 30 px apart, 46 x 64, fanned 5 degrees apart.
+        /// </summary>
+        private void DrawBoardSpot(string tagText, IReadOnlyList<CardData> hand, bool active, bool picked)
+        {
+            var key = new System.Text.StringBuilder($"{tagText}|{active}|{picked}");
+            foreach (CardData c in hand) key.Append('|').Append(c.FrontName).Append(c.frontUsed);
+            if (key.ToString() == boardSpotShown) return;
+            boardSpotShown = key.ToString();
+
+            if (boardSpot != null) Destroy(boardSpot.gameObject);
+            boardSpot = Board.Rect(transform, "BoardSpot", 0f, 0f, 200f, 104f);
+            Motion.Centre(boardSpot);
+            // Their pile of cards bounces when it grows or shrinks; their turn starting pops the tag
+            bool changed = spotCount >= 0 && hand.Count != spotCount, turnStarts = active && !spotActive && spotCount >= 0;
+            // Their puppet reacts: a hop for a card gained, a flinch for one lost
+            if (changed && puppet != null && TableRoom.Current != null)
+            {
+                if (hand.Count > spotCount) puppet.Hop();
+                else puppet.Flinch();
+            }
+            spotCount = hand.Count;
+            spotActive = active;
+            if (changed || turnStarts) Motion.Punch(Motion.Centre(boardSpot), changed ? 0.16f : 0.1f, 0.45f);
+            boardSpot.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false; // taps go to the zone
+
+            // Design feedback (Nov 26): a tight row that never spills off the table, however many cards they hold:
+            // at most 186 px wide, centred under their seat, the cards closing up as the hand grows
+            int n = hand.Count;
+            float step = n > 1 ? Mathf.Min(30f, (186f - 46f) / (n - 1)) : 0f;
+            float start = (200f - (46f + (n - 1) * step)) / 2f;
+            for (int i = 0; i < n; i++)
+            {
+                RectTransform card = CardFace.Front(boardSpot, hand[i], start + i * step, 32f, 46f, 64f, picked);
+                // A slight lean, never quite the same way twice (flat cards look stiff)
+                card.localEulerAngles = new Vector3(0f, 0f, -((i - (n - 1) / 2f) * Mathf.Min(3f, 18f / Mathf.Max(1, n))) + ((i * 37 + n) % 5 - 2) * 0.6f);
+            }
+
+            float width = Board.Measure(boardSpot, tagText, 12f, BoardFont.Body, bold: true) + 20f;
+            RectTransform tag = Board.Box(boardSpot, "Tag", 16f, 4f, width, 21.6f, active ? UITheme.Orange : UITheme.Charcoal, 4f);
+            Board.Text(tag, "Label", tagText, 0f, 0f, width, 21.6f, 12f, active ? UITheme.Charcoal : UITheme.Cream, bold: true,
+                align: TextAlignmentOptions.Center);
+        }
+
         /// <summary>Their puppet, numbered by their seat in the turn order.</summary>
         private void ShowPuppet(int seat)
         {
-            if (seat == puppetSeat && (TableRoom.Current == null || spot == puppetSpot)) return;
+            if (seat == puppetSeat && (TableRoom.Current == null || placedFor == puppetFor)) return;
             if (puppet != null) Destroy(puppet.gameObject);
             puppetSeat = seat;
-            puppetSpot = spot;
+            puppetFor = placedFor;
             // Seated behind the table in the room (wireframe 03-2); a small bust if there's no room
             if (TableRoom.Current != null)
             {
                 PlayerData who = GetPlayer();
-                puppet = TableRoom.Current.SeatPuppet(spot, seat, who != null ? PlayerLook.For(who.playerName) : -1,
+                puppet = TableRoom.Current.SeatPuppet(seatsAfterYou, seat, who != null ? PlayerLook.For(who.playerName) : -1,
                     who != null ? PlayerLook.WearFor(who.playerName) : null);
+                PuppetTarget.Attach(puppet, this); // the character itself can be clicked and dropped on, not just its cards
+                // The number on their suit matches their name ("Bot 2" wears 02), so the tag and the puppet agree
+                var digits = System.Text.RegularExpressions.Regex.Match(GetPlayer()?.playerName ?? "", @"(\d+)\s*$");
+                if (digits.Success) puppet.SetNumber(int.Parse(digits.Groups[1].Value));
                 return;
             }
             if (puppetWindow == null) return;
@@ -161,44 +232,44 @@ namespace TDTS.UI
         // Everyone's eyes are closed at Night (wireframe 04-2)
         private void Update()
         {
-            if (puppet != null && GameView.Current != null) puppet.EyesClosed = GameView.Current.EyesClosed;
-            TurnCards();
+            if (puppet == null || GameView.Current == null) return;
+            IGameView v = GameView.Current;
+            puppet.EyesClosed = v.EyesClosed;
+            // Board 05-2: the active player thinks ("...") while you wait
+            puppet.Thinking = TableRoom.Current != null && v.ActivePlayer == GetPlayer() && !v.IsLocalTurn && v.CurrentState == GameState.DayPhase && !v.EyesClosed;
+            if (TableRoom.Current == null) return;
+
+            // Their turn: they bob and think. Everyone else watches whoever is playing (you: they look down at you)
+            PlayerData me = GetPlayer();
+            puppet.Active = v.ActivePlayer == me && !v.EyesClosed;
+            if (v.ActivePlayer == null || v.ActivePlayer == me) puppet.LookTarget = null;
+            else if (v.IsLocalTurn) puppet.LookTarget = TableRoom.Current.BoardRect.TransformPoint(new Vector3(0f, -TableRoom.Current.BoardRect.rect.height * 0.45f, 0f));
+            else
+            {
+                foreach (PlayerZoneController zone in FindObjectsByType<PlayerZoneController>(FindObjectsSortMode.None))
+                    if (zone.GetPlayer() == v.ActivePlayer && zone.puppet != null)
+                        puppet.LookTarget = zone.puppet.transform.TransformPoint(((RectTransform)zone.puppet.transform).rect.center + new Vector2(0f, 60f));
+            }
+
+            // Their cards on the table sway a little, never quite still
+            if (boardSpot != null && !GameSettings.ReduceMotion)
+                boardSpot.localEulerAngles = new Vector3(0f, 0f, Mathf.Sin(Time.unscaledTime * 0.9f + spotPhase) * 1.2f);
         }
 
-        /// <summary>
-        /// In the room their cards lie on the table facing them (upside down to you, angled toward
-        /// their seat). On your Day turn, or once you've picked them, the cards turn round to face you
-        /// and grow a little, so you can read them and pick one.
-        /// </summary>
-        private void TurnCards()
-        {
-            if (fan == null || TableRoom.Current == null || GameView.Current == null) return;
-            IGameView view = GameView.Current;
-            PlayerData p = GetPlayer();
-            bool forYou = p != null && !view.EyesClosed
-                && ((view.IsLocalTurn && view.CurrentState == GameState.DayPhase) || view.SelectedTarget == p);
-            float facing = TableRoom.CardFacing(placed ? spot : TableRoom.SpotFor(seatsAfterYou, 3));
-            float target = forYou ? 0f : facing;
-            float k = GameSettings.ReduceMotion ? 1f : 1f - Mathf.Exp(-7f * Time.unscaledDeltaTime);
-            float z = Mathf.LerpAngle(fan.localEulerAngles.z, target, k);
-            fan.localEulerAngles = new Vector3(0f, 0f, z);
-            float scale = Mathf.Lerp(fan.localScale.x, forYou ? 1.08f : 0.94f, k);
-            fan.localScale = new Vector3(scale, scale, 1f);
-        }
+        private float spotPhaseValue = -1f;
+        private float spotPhase => spotPhaseValue >= 0f ? spotPhaseValue : (spotPhaseValue = Random.Range(0f, 6.28f));
 
         /// <summary>
-        /// Moves this zone to its place at the table for this many opponents: the back edge with up to
-        /// 3, the table's ends for the first and last of 4 or 5. The puppet follows on the next ShowPuppet.
+        /// Moves this zone to its place at the table for this many opponents (the board's spots up to 3, a
+        /// spread-out back row for 4 or 5). The puppet follows on the next ShowPuppet.
         /// </summary>
         private void PlaceAtSpot(int opponents)
         {
-            if (TableRoom.Current == null) return;
-            TableRoom.Spot next = TableRoom.SpotFor(seatsAfterYou, opponents);
-            if (placed && next == spot) return;
-            spot = next;
-            placed = true;
-            TableRoom.PlaceZone((RectTransform)transform, spot);
-            shownHand = ""; // the card area changed size
+            if (TableRoom.Current == null || opponents == placedFor) return;
+            placedFor = opponents;
+            TableRoom.Current.PlaceZone(transform, seatsAfterYou, opponents);
+            shownHand = "";      // the card area changed size
+            boardSpotShown = ""; // redraw their cards on the table
         }
 
         // Highlights stay a little see-through, like the panel itself

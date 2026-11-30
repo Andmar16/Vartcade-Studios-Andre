@@ -156,7 +156,7 @@ namespace TDTS.UI
 
             var tagline = NewText("Tagline", logo, 32, FontStyles.Italic, TextAlignmentOptions.TopLeft,
                 new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, -60f), new Vector2(0f, 0f));
-            tagline.text = "The bunker has room for two. Make sure one of them is you.";
+            tagline.text = ""; // design feedback (Nov 26): no tagline under the logo
             tagline.color = UITheme.Cream;
             tagline.characterSpacing = 2f;
         }
@@ -176,9 +176,10 @@ namespace TDTS.UI
             }
 
             // v3: paper buttons with a bevel, brass rivets and a cut edge (UI3/btn_*); the art is taller than the flat buttons
-            Chunky(Slot(art ? 116f : 92f), "PLAY ONLINE", UITheme.Brick, UITheme.Cream, 46, OnPlayOnlinePressed, sprite: Skin("btn_play"));
-            Chunky(Slot(art ? 104f : 80f), "PLAY VS BOTS", UITheme.Cream, UITheme.Charcoal, 38, OnPlayBotsPressed, sprite: Skin("btn_bots"));
-            Button tutorial = Chunky(Slot(art ? 104f : 80f), "TUTORIAL", UITheme.Gold, UITheme.Charcoal, 38, OnTutorialPressed, sprite: Skin("btn_tutorial"));
+            // Design feedback (Nov 26): every button is the wooden plate (btn_small, 9-sliced)
+            Chunky(Slot(art ? 116f : 92f), "PLAY ONLINE", UITheme.Brick, UITheme.Cream, 46, OnPlayOnlinePressed, sprite: Skin("btn_small"));
+            Chunky(Slot(art ? 104f : 80f), "PLAY VS BOTS", UITheme.Cream, UITheme.Cream, 38, OnPlayBotsPressed, sprite: Skin("btn_small"));
+            Button tutorial = Chunky(Slot(art ? 104f : 80f), "TUTORIAL", UITheme.Gold, UITheme.Cream, 38, OnTutorialPressed, sprite: Skin("btn_small"));
 
             // NEW tag until the tutorial has been opened once
             var tag = NewRect("New", tutorial.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-122f, -20f), new Vector2(-28f, 20f));
@@ -210,7 +211,10 @@ namespace TDTS.UI
             if (!Application.isMobilePlatform)
             {
                 RectTransform quitSlot = Slot(art ? 86f : 58f);
-                quitSlot.offsetMax = new Vector2(left + (art ? 212f : 180f), quitSlot.offsetMax.y);
+                // Design feedback (Nov 26): centred under the row above
+                float quitW = art ? 212f : 180f;
+                quitSlot.offsetMin = new Vector2(left + (width - quitW) / 2f, quitSlot.offsetMin.y);
+                quitSlot.offsetMax = new Vector2(left + (width + quitW) / 2f, quitSlot.offsetMax.y);
                 Button quit = Chunky(quitSlot, "QUIT", new Color(0f, 0f, 0f, 0.25f), UITheme.Cream, 26, OnQuitPressed, shadowed: false, sprite: Skin("btn_quit"));
                 if (!art)
                 {
@@ -349,10 +353,12 @@ namespace TDTS.UI
             Tag(shop, "Open", "OPEN", new Vector2(1f, 1f), new Vector2(-70f, -96f), new Vector2(16f, -56f), new Color32(0x3E, 0x7A, 0x34, 255), UITheme.Cream, 26, 12f);
             // CANS: 1 per Supply card you held at Sundown, +10 for a bunker seat
             Tag(shop, "Cans", $"{Wardrobe.Cans}<size=50%> CANS</size>", new Vector2(0f, 1f), new Vector2(-36f, -112f), new Vector2(84f, -64f), UITheme.Gold, UITheme.Charcoal, 26, -6f);
-            var note = NewText("Note", shop, 15, FontStyles.Normal, TextAlignmentOptions.Center,
-                Vector2.zero, new Vector2(1f, 0f), new Vector2(0f, -6f), new Vector2(0f, 18f));
+            // Design feedback (Nov 26): the caption sits on the red awning (the stall's roof)
+            var note = NewText("Note", shop, 15, FontStyles.Bold, TextAlignmentOptions.Center,
+                new Vector2(0.06f, 0.8f), new Vector2(0.94f, 0.93f), Vector2.zero, Vector2.zero);
             note.text = "Dress up  ·  bring cans home from every game";
-            note.color = UITheme.WithAlpha(UITheme.Cream, 0.9f);
+            note.color = UITheme.Cream;
+            note.gameObject.AddComponent<Shadow>().effectColor = new Color(0.2f, 0.03f, 0.02f, 0.9f);
         }
 
         /// <summary>Opens DRESS UP over the menu; the mirror shows the new look when you come back.</summary>
@@ -381,9 +387,9 @@ namespace TDTS.UI
 
         private void BuildFooter()
         {
-            var footer = NewText("Footer", canvas, 20, FontStyles.Normal, art ? TextAlignmentOptions.BottomLeft : TextAlignmentOptions.BottomRight,
-                art ? new Vector2(0.36f, 0f) : new Vector2(1f, 0f), art ? new Vector2(0.36f, 0f) : new Vector2(1f, 0f),
-                art ? new Vector2(0f, 40f) : new Vector2(-500f, 24f), art ? new Vector2(460f, 76f) : new Vector2(-36f, 60f));
+            // Design feedback (Nov 26): bottom left
+            var footer = NewText("Footer", canvas, 20, FontStyles.Normal, TextAlignmentOptions.BottomLeft,
+                Vector2.zero, Vector2.zero, new Vector2(40f, 28f), new Vector2(520f, 64f));
             footer.text = $"v{Application.version}  ·  Vartcade Studio";
             footer.color = UITheme.WithAlpha(UITheme.Cream, 0.45f);
         }

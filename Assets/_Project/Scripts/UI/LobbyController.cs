@@ -9,63 +9,41 @@ using static TDTS.UI.SundownArt;
 namespace TDTS.UI
 {
     /// <summary>
-    /// Online lobby: pick a name, host a table or join one by its code, see who has sat down,
-    /// press READY, and (host only) start the game once everyone is ready. Seats nobody takes are played by bots.
-    /// Builds its own UI at runtime: drop it on an empty GameObject and press Play.
-    /// With the v3.4 art present (Resources/Lobby) it hands over to <see cref="LobbyV3"/>: the corkboard of
-    /// public tables and the waiting room at the table. This older layout stays as the fallback.
+    /// The online lobby, built to wireframe board 02 (html/02_Lobby.html) number for number:
+    /// the waiting room with the join code card, the table info box, six seat cards (puppet, HOST /
+    /// BOT badge, name, READY), empty dashed seats, Leave, the empty-seat rule, Start game and the
+    /// flavour line. Before you're seated it shows the Play online card from board 01-4:
+    /// your name, Host a game, or Join with a code. Seats nobody takes are played by bots.
     /// </summary>
     public class LobbyController : MonoBehaviour
     {
         [SerializeField] private string mainMenuSceneName = "MainMenu";
         [SerializeField] private string offlineGameSceneName = "Game";
 
-        private static readonly Color FieldColor = new Color32(0x0C, 0x0F, 0x1A, 255);
-        private static readonly Color YouColor = new Color32(0x5F, 0xB8, 0x7A, 255);
-        private static readonly Color MutedText = new Color32(0xA9, 0xAE, 0xBD, 255);
-        private static readonly Color DimText = new Color32(0x5C, 0x62, 0x74, 255);
-        private static readonly Color SeatColor = new Color32(0x1E, 0x23, 0x35, 255);
-        private static readonly Color EmptySeatColor = new Color32(0x15, 0x18, 0x26, 255);
-
-        private static readonly Color[] SeatColors =
-        {
-            new Color32(0xE0, 0x7A, 0x2E, 255), new Color32(0x4F, 0x8F, 0xD9, 255), new Color32(0x5F, 0xB8, 0x7A, 255),
-            new Color32(0xB5, 0x6C, 0xD6, 255), new Color32(0xD9, 0x5B, 0x6A, 255), new Color32(0xD6, 0xB8, 0x4A, 255),
-        };
+        private static readonly Color Ink = Board.Hex("#13191D");
+        private static readonly Color Muted = Board.Hex("#B9AFA3");
+        private static readonly Color Slate = Board.Hex("#2B2F33");
+        private static readonly Color Ready = Board.Hex("#3E6B3A");
+        private static readonly Color DashColor = Board.Hex("#6A6058");
 
         private SessionManager sessions;
         private bool busy;
 
-        private GameObject joinPanel;
-        private GameObject tablePanel;
-        private TMP_InputField nameField;
-        private TMP_InputField codeField;
-        private TextMeshProUGUI codeText;
-        private TextMeshProUGUI countText;
-        private TextMeshProUGUI statusText;
-        private TextMeshProUGUI waitingText;
+        private RectTransform board, joinView, roomView, seatsRoot;
+        private TMP_InputField nameField, codeField;
+        private TextMeshProUGUI roleLabel, codeText, tableTitle, readyText, statusText, flavorText;
+        private RectTransform tableBox;
         private Button startButton;
-        private TextMeshProUGUI startLabel;
-        private Button readyButton;
-        private TextMeshProUGUI readyLabel;
+        private GameObject waitingForHost;
+        private bool markedReady;
         private readonly List<Button> joinButtons = new List<Button>();
-        private readonly List<SeatRow> seatRows = new List<SeatRow>();
-
-        private class SeatRow
-        {
-            public Image background;
-            public Image avatar;
-            public TextMeshProUGUI initial;
-            public TextMeshProUGUI name;
-            public GameObject hostBadge;
-            public GameObject youBadge;
-            public Puppet puppet;
-        }
-
+        private string seatsShown = "";
 
         private void Start()
         {
             TDTS.Audio.Music.Play(TDTS.Audio.MusicTrack.Menu);
+            // With the v3.4 art present (Resources/Lobby) the corkboard of public tables and the waiting room at
+            // the table take over (LobbyV3); this board-02 layout stays as the fallback
             if (LobbyV3.Available)
             {
                 gameObject.AddComponent<LobbyV3>().Init(mainMenuSceneName);
@@ -78,26 +56,13 @@ namespace TDTS.UI
             sessions.OnStatus += ShowStatus;
 
             EnsureCameraAndEventSystem();
-            Transform canvas = SkyCanvas(transform);
-            // The same animated environment as the Main Menu (wireframes 01 / 02)
-            MenuBackground background = MenuBackground.Create(canvas);
-            Puppet.Create(background.Foreground, new Vector2(0.945f, 0.105f), 1, 300f);
-            BuildHeader(canvas);
-            BuildJoinPanel(canvas);
-            BuildTablePanel(canvas);
-            BuildStatusBar(canvas);
-
-            // Poster-style button labels: Anton, cream on dark buttons
-            foreach (Button button in canvas.GetComponentsInChildren<Button>(true))
-            {
-                TextMeshProUGUI label = button.GetComponentInChildren<TextMeshProUGUI>(true);
-                if (label == null) continue;
-                SundownFonts.UseTitle(label);
-                label.characterSpacing = 3f;
-                label.color = button.colors.normalColor.grayscale > 0.5f ? UITheme.Charcoal : UITheme.Cream;
-            }
-            ShowStatus("Host a table, or type the code a friend gives you.");
-
+            Transform canvas = PlainCanvas(transform);
+            board = Board.Create(canvas, Board.Hex("#121420"), "LobbyBoard");
+            BuildRoom();
+            BuildJoinView();
+            BuildRoomView();
+            statusText = Board.Text(board, "Status", "Pick a public table, press Quick play, or type the code a friend gives you.", 0f, 696f, 1280f, 16f, 12f, Muted,
+                align: TextAlignmentOptions.Top);
             Refresh();
         }
 
@@ -118,11 +83,36 @@ namespace TDTS.UI
             SetBusy(false);
         }
 
+        private async void HostPublic()
+        {
+            if (busy) return;
+            SetBusy(true);
+            await sessions.HostAsync(nameField.text, isPublic: true);
+            SetBusy(false);
+        }
+
+        private async void QuickPlay()
+        {
+            if (busy) return;
+            SetBusy(true);
+            await sessions.QuickPlayAsync(nameField.text);
+            SetBusy(false);
+        }
+
+        private async void JoinPublic(string sessionId)
+        {
+            if (busy) return;
+            SetBusy(true);
+            await sessions.JoinPublicAsync(sessionId, nameField.text);
+            SetBusy(false);
+            if (!sessions.InSession) RefreshTables(false); // it may have filled up or started
+        }
+
         private async void Join()
         {
             if (busy) return;
             SetBusy(true);
-            await sessions.JoinAsync(codeField.text, nameField.text);
+            await sessions.JoinAsync(codeField.text.Replace(" ", ""), nameField.text);
             SetBusy(false);
         }
 
@@ -147,15 +137,6 @@ namespace TDTS.UI
             SceneManager.LoadScene(offlineGameSceneName);
         }
 
-        private async void ToggleReady()
-        {
-            if (busy || !sessions.InSession) return;
-            bool meReady = sessions.GetSeats().Exists(s => s.isYou && s.ready);
-            SetBusy(true);
-            await sessions.SetReadyAsync(!meReady);
-            SetBusy(false);
-        }
-
         private void CopyCode()
         {
             GUIUtility.systemCopyBuffer = sessions.JoinCode;
@@ -165,96 +146,8 @@ namespace TDTS.UI
         private void SetBusy(bool value)
         {
             busy = value;
+            joinButtons.RemoveAll(b => b == null); // the public list rebuilds its JOIN buttons
             foreach (Button b in joinButtons) b.interactable = !value;
-        }
-
-        // ---------- Refresh ----------
-
-        private void Refresh()
-        {
-            if (joinPanel == null) return;
-
-            bool seated = sessions.InSession;
-            joinPanel.SetActive(!seated);
-            tablePanel.SetActive(seated);
-            if (!seated) return;
-
-            List<SessionManager.SeatInfo> seats = sessions.GetSeats();
-            // Wireframe 02-1: grouped 3 + 3 so it's easy to read out
-            string code = sessions.JoinCode ?? "";
-            codeText.text = code.Length == 6 ? code.Substring(0, 3) + " " + code.Substring(3) : code;
-            int bots = Mathf.Max(0, SessionManager.MinPlayers - seats.Count);
-            countText.text = bots > 0
-                ? $"{seats.Count} of {SessionManager.MaxPlayers} seated  ·  {bots} bot{(bots == 1 ? "" : "s")} will fill the empty seats"
-                : $"{seats.Count} of {SessionManager.MaxPlayers} seated";
-            // The bunker always has 2 seats, whatever the table size
-            int tableSize = Mathf.Max(seats.Count, SessionManager.MinPlayers);
-            countText.text += $"  ·  {tableSize} players, {TDTS.Managers.GameManager.BunkerSeats} bunker seats";
-
-            for (int i = 0; i < seatRows.Count; i++)
-            {
-                SeatRow row = seatRows[i];
-                bool taken = i < seats.Count;
-                row.background.color = taken ? SeatColor : EmptySeatColor;
-                row.hostBadge.SetActive(taken && seats[i].isHost);
-                row.youBadge.SetActive(taken && seats[i].isYou);
-
-                if (taken)
-                {
-                    SessionManager.SeatInfo seat = seats[i];
-                    row.avatar.color = SeatColors[i % SeatColors.Length];
-                    row.initial.text = "";
-                    row.puppet.gameObject.SetActive(true);
-                    row.initial.color = Color.white;
-                    row.name.text = seat.name;
-                    row.name.color = Color.white;
-                }
-                else
-                {
-                    bool bot = i < SessionManager.MinPlayers;
-                    row.avatar.color = new Color32(0x24, 0x28, 0x38, 255);
-                    row.initial.text = bot ? "B" : "";
-                    row.puppet.gameObject.SetActive(false);
-                    row.initial.color = DimText;
-                    row.name.text = bot ? "Open seat  <size=70%>a bot will play</size>" : "Open seat";
-                    row.name.color = bot ? MutedText : DimText;
-                }
-            }
-
-            startButton.gameObject.SetActive(sessions.IsHost);
-            waitingText.gameObject.SetActive(false);
-            readyButton.gameObject.SetActive(!sessions.IsHost);
-            bool everyone = sessions.EveryoneReady;
-            startButton.interactable = everyone;
-            startLabel.text = !everyone ? "Waiting for READY..."
-                : bots > 0 ? $"Start game  <size=75%>({seats.Count} + {bots} bot{(bots == 1 ? "" : "s")})</size>" : "Start game";
-            bool meReady = seats.Exists(s => s.isYou && s.ready);
-            readyLabel.text = meReady ? "Ready  <size=70%>(tap to undo)</size>" : "I'm ready";
-        }
-
-        private static readonly string[] FlavorLines =
-        {
-            "Pack light. The bunker has a strict two-guest policy.",
-            "Trust is a renewable resource. Supplies are not.",
-            "Somebody at this table is lying. Possibly you.",
-            "The sun sets in ten days. Your friendships, sooner.",
-            "Water, food, medicine, fun. Pick three. Steal the fourth.",
-        };
-        private TextMeshProUGUI flavorText;
-
-        private void LateUpdate()
-        {
-            if (flavorText == null && tablePanel != null)
-            {
-                flavorText = NewText("Flavor", tablePanel.transform.parent, 24, FontStyles.Italic, TextAlignmentOptions.Center,
-                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 96f), new Vector2(0f, 140f));
-                flavorText.color = new Color(1f, 1f, 1f, 0.55f);
-            }
-            if (flavorText != null)
-            {
-                flavorText.gameObject.SetActive(tablePanel.activeSelf);
-                flavorText.text = FlavorLines[(int)(Time.unscaledTime / 6f) % FlavorLines.Length];
-            }
         }
 
         private void ShowStatus(string message)
@@ -262,267 +155,296 @@ namespace TDTS.UI
             if (statusText != null) statusText.text = message;
         }
 
-        // ---------- UI construction ----------
+        // ---------- Room (board 02 background) ----------
 
-        private void BuildHeader(Transform canvas)
+        private void BuildRoom()
         {
-            var title = NewText("Title", canvas, 58, FontStyles.Bold, TextAlignmentOptions.Center,
-                new Vector2(0f, 1f), Vector2.one, new Vector2(48f, -128f), new Vector2(-48f, -44f));
-            SundownFonts.Poster(title).text = $"TEN DAYS <color={UITheme.GoldHex}>TO SUNDOWN</color>";
-            title.characterSpacing = 10f;
-
-            var subtitle = NewText("Subtitle", canvas, 22, FontStyles.Bold, TextAlignmentOptions.Center,
-                new Vector2(0f, 1f), Vector2.one, new Vector2(48f, -168f), new Vector2(-48f, -128f));
-            subtitle.text = "ONLINE  TABLE";
-            subtitle.characterSpacing = 24f;
-            subtitle.color = UITheme.Gold;
-
-            var back = NewRect("Back", canvas, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -96f), new Vector2(220f, -44f));
-            joinButtons.Add(MakeButton(back, "‹  Main menu", UITheme.Charcoal, BackToMenu, 20));
+            var bg = NewRect("Background", board, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject.AddComponent<RawImage>();
+            bg.texture = Board.Gradient((0f, Board.Hex("#121420")), (0.6f, Board.Hex("#1E1A22")), (1f, Board.Hex("#2A1E1A")));
+            bg.raycastTarget = false;
+            // repeating-linear-gradient(90deg, rgba(255,255,255,.02) 0 120px, rgba(0,0,0,.1) 120px 123px)
+            for (float x = 120f; x < 1280f; x += 123f)
+                Board.Rect(board, "Plank", x, 0f, 3f, 720f).gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.1f);
+            // Floor: bottom 170 high, #17110F, 6 px #0E0A0B top border
+            Board.Rect(board, "FloorEdge", 0f, 544f, 1280f, 6f).gameObject.AddComponent<Image>().color = Board.Hex("#0E0A0B");
+            Board.Rect(board, "Floor", 0f, 550f, 1280f, 170f).gameObject.AddComponent<Image>().color = Board.Hex("#17110F");
+            foreach (Image i in board.GetComponentsInChildren<Image>()) i.raycastTarget = false;
         }
 
-        private void BuildJoinPanel(Transform canvas)
-        {
-            var panel = NewPanel("JoinPanel", canvas, new Vector2(-360f, -330f), new Vector2(360f, 290f));
-            joinPanel = panel.gameObject;
-            var column = Column(panel, 16f, 44f);
+        // ---------- Before you're seated: board 01-4's Play online card ----------
 
-            Caption(column, "YOUR NAME");
-            nameField = NewInput(column, "Type your name", 16, 68f);
+        private void BuildJoinView()
+        {
+            joinView = Board.Rect(board, "JoinView", 0f, 0f, 1280f, 720f);
+            Board.Text(joinView, "Eyebrow", "ONLINE GAME", 40f, 30f, 400f, 14f, 11f, UITheme.Gold, bold: true, letterSpacing: 1f);
+            Board.Text(joinView, "Title", "PLAY ONLINE", 40f, 47f, 600f, 44f, 44f, UITheme.Cream, BoardFont.Title, letterSpacing: 1f);
+            joinButtons.Add(Board.Poster(joinView, "‹ MENU", 1240f - 120f, 40f, 120f, 44f, Slate, UITheme.Cream, 18f, -1f, BackToMenu, shadow: false));
+
+            // Left: the Play online card (name, quick play, host, join by code, offline)
+            RectTransform card = Board.Box(joinView, "Card", 80f, 140f, 420f, 430f, UITheme.Cream, 10f, Ink, 4f);
+            Board.Text(card, "NameLabel", "YOUR NAME", 24f, 20f, 300f, 14f, 11f, UITheme.Brick, bold: true, letterSpacing: 1f);
+            nameField = Input(card, 24f, 38f, 372f, 40f, "Type your name", 16);
             nameField.text = SessionManager.SavedPlayerName;
+            joinButtons.Add(Board.Poster(card, "QUICK PLAY", 24f, 92f, 372f, 56f, UITheme.Brick, UITheme.Cream, 26f, -1f, QuickPlay));
+            joinButtons.Add(Board.Poster(card, "HOST PUBLIC TABLE", 24f, 160f, 372f, 44f, UITheme.TealDark, UITheme.Cream, 20f, -1f, HostPublic));
+            joinButtons.Add(Board.Poster(card, "HOST PRIVATE (CODE ONLY)", 24f, 212f, 372f, 38f, Slate, UITheme.Cream, 16f, -1f, Host, shadow: false));
 
-            joinButtons.Add(Row(column, 72f, r => MakeButton(r, "Host a new table", UITheme.Brick, Host, 30)));
+            Board.Rect(card, "Line", 24f, 274f, 150f, 2f).gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.15f);
+            Board.Text(card, "Or", "OR", 174f, 267f, 72f, 14f, 11f, Board.Hex("#6B5F55"), bold: true, align: TextAlignmentOptions.Top);
+            Board.Rect(card, "Line", 246f, 274f, 150f, 2f).gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.15f);
 
-            OrDivider(column);
+            Board.Text(card, "CodeLabel", "JOIN WITH A CODE", 24f, 290f, 300f, 14f, 11f, UITheme.Brick, bold: true, letterSpacing: 1f);
+            codeField = Input(card, 24f, 308f, 250f, 52f, "ABC 123", 7);
+            codeField.characterValidation = TMP_InputField.CharacterValidation.None;
+            codeField.textComponent.font = SundownFonts.Title;
+            codeField.textComponent.fontSize = 30f * Board.S;
+            codeField.textComponent.characterSpacing = 20f;
+            codeField.onValueChanged.AddListener(v => { string up = v.ToUpperInvariant(); if (up != v) codeField.text = up; });
+            codeField.onSubmit.AddListener(_ => Join());
+            joinButtons.Add(Board.Poster(card, "JOIN", 286f, 308f, 110f, 52f, UITheme.TealDark, UITheme.Cream, 24f, -1f, Join));
 
-            Caption(column, "JOIN A FRIEND'S TABLE");
-            Row<object>(column, 68f, r =>
+            joinButtons.Add(Board.Chip(card, "Play offline with bots", 24f, 380f, 372f, 30f, Slate, UITheme.Cream, 12f, PlayOffline));
+
+            // Right: open public tables, refreshed every few seconds
+            RectTransform list = Board.Box(joinView, "PublicTables", 540f, 140f, 660f, 430f, Board.Hex("#1A1E24"), 10f, Board.Hex("#4A4A4A"), 2f);
+            Board.Text(list, "Label", "PUBLIC TABLES", 22f, 18f, 300f, 22f, 22f, UITheme.Gold, BoardFont.Title, letterSpacing: 1.5f);
+            listCount = Board.Text(list, "Count", "", 22f, 44f, 400f, 14f, 12f, Muted);
+            joinButtons.Add(Board.Chip(list, "Refresh", 660f - 22f - 100f, 18f, 100f, 30f, Slate, UITheme.Cream, 13f, () => RefreshTables(true)));
+            tableRows = Board.Rect(list, "Rows", 0f, 70f, 660f, 360f);
+        }
+
+        // ---------- Public tables ----------
+
+        private RectTransform tableRows;
+        private TextMeshProUGUI listCount;
+        private float nextListAt;
+        private bool listing;
+
+        private void Update()
+        {
+            // Keep the list fresh while you're choosing a table
+            if (joinView != null && joinView.gameObject.activeSelf && !busy && !listing && Time.unscaledTime >= nextListAt)
+                RefreshTables(false);
+        }
+
+        private async void RefreshTables(bool asked)
+        {
+            if (listing || busy) return;
+            listing = true;
+            nextListAt = Time.unscaledTime + 6f;
+            if (asked && listCount != null) listCount.text = "Looking for tables...";
+            List<SessionManager.PublicTable> tables = await sessions.ListPublicTablesAsync();
+            listing = false;
+            if (tableRows == null || sessions.InSession) return;
+
+            for (int i = tableRows.childCount - 1; i >= 0; i--) Destroy(tableRows.GetChild(i).gameObject);
+            listCount.text = tables.Count == 0 ? "" : tables.Count == 1 ? "1 open table" : $"{tables.Count} open tables";
+            if (tables.Count == 0)
             {
-                codeField = NewInput(r, "Code", 8, 68f);
-                codeField.characterValidation = TMP_InputField.CharacterValidation.Alphanumeric;
-                codeField.textComponent.fontStyle = FontStyles.Bold | FontStyles.UpperCase;
-                codeField.textComponent.characterSpacing = 12f;
-                codeField.onSubmit.AddListener(_ => Join());
-                joinButtons.Add(MakeButton(r, "Join", UITheme.TealDark, Join, 28));
-                return null;
-            });
-
-            Spacer(column, 4f);
-            joinButtons.Add(Row(column, 52f, r => MakeButton(r, "Play offline with bots", UITheme.Charcoal, PlayOffline, 22)));
-        }
-
-        private void BuildTablePanel(Transform canvas)
-        {
-            var panel = NewPanel("TablePanel", canvas, new Vector2(-460f, -360f), new Vector2(460f, 300f));
-            tablePanel = panel.gameObject;
-            var column = Column(panel, 8f, 40f);
-
-            Caption(column, "JOIN CODE  ·  SHARE IT WITH YOUR GROUP");
-            Row<object>(column, 96f, r =>
+                var empty = Board.Text(tableRows, "Empty", "No open public tables right now.\nHost one, or press Quick play: it opens one if nobody else has.",
+                    22f, 40f, 616f, 60f, 15f, Muted, align: TextAlignmentOptions.Top);
+                empty.textWrappingMode = TextWrappingModes.Normal;
+                return;
+            }
+            for (int i = 0; i < Mathf.Min(6, tables.Count); i++)
             {
-                var codeRect = NewRect("Code", r, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                Rounded(codeRect.gameObject.AddComponent<Image>(), FieldColor);
-                codeRect.gameObject.AddComponent<Outline>().effectColor = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.35f);
-                codeRect.gameObject.AddComponent<LayoutElement>().flexibleWidth = 3f;
-                codeText = NewText("Text", codeRect, 64, FontStyles.Bold, TextAlignmentOptions.Center,
-                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                codeText.color = AccentColor;
-                codeText.characterSpacing = 22f;
-                MakeButton(r, "Copy", UITheme.TealDark, CopyCode, 24);
-                return null;
-            });
-
-            countText = Caption(column, "");
-            countText.fontStyle = FontStyles.Normal;
-            countText.characterSpacing = 0f;
-            countText.fontSize = 19;
-            countText.color = MutedText;
-
-            for (int i = 0; i < SessionManager.MaxPlayers; i++)
-                seatRows.Add(BuildSeatRow(column, i));
-
-            Spacer(column, 6f);
-            Row<object>(column, 68f, r =>
-            {
-                joinButtons.Add(MakeButton(r, "Leave", UITheme.Charcoal, Leave, 24));
-                startButton = MakeButton(r, "Start game", UITheme.Brick, () => sessions.StartGame(), 28);
-                startButton.GetComponent<LayoutElement>().flexibleWidth = 2.4f;
-                startLabel = startButton.GetComponentInChildren<TextMeshProUGUI>();
-
-                readyButton = MakeButton(r, "I'm ready", UITheme.TealDark, ToggleReady, 28);
-                readyButton.GetComponent<LayoutElement>().flexibleWidth = 2.4f;
-                readyLabel = readyButton.GetComponentInChildren<TextMeshProUGUI>();
-
-                var waitRect = NewRect("Waiting", r, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                waitRect.gameObject.AddComponent<LayoutElement>().flexibleWidth = 2.4f;
-                waitingText = NewText("Text", waitRect, 22, FontStyles.Italic, TextAlignmentOptions.Center,
-                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                waitingText.color = MutedText;
-                waitingText.text = "Waiting for the host to start...";
-                return null;
-            });
+                SessionManager.PublicTable t = tables[i];
+                RectTransform row = Board.Box(tableRows, "Table", 16f, i * 58f, 628f, 50f, UITheme.Cream, 8f, Ink, 2f);
+                Board.Text(row, "Name", t.name, 16f, 7f, 400f, 22f, 18f, Ink, BoardFont.Title, letterSpacing: 0.5f);
+                Board.Text(row, "Seats", $"{t.players} of {t.maxPlayers} seats taken  ·  empty seats play as bots", 16f, 30f, 420f, 14f, 11f, Board.Hex("#6B5F55"));
+                string id = t.id;
+                joinButtons.Add(Board.Poster(row, "JOIN", 628f - 12f - 96f, 7f, 96f, 36f, UITheme.Brick, UITheme.Cream, 18f, -1f, () => JoinPublic(id)));
+                Motion.SlideIn(row, 0.3f, i * 0.04f, 30f);
+            }
         }
 
-        private SeatRow BuildSeatRow(Transform column, int index)
+        private static TMP_InputField Input(Transform parent, float left, float top, float width, float height, string hint, int maxLength)
         {
-            var row = new SeatRow();
-            var rect = NewRect($"Seat{index + 1}", column, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            row.background = Rounded(rect.gameObject.AddComponent<Image>(), SeatColor, 12);
-            rect.gameObject.AddComponent<LayoutElement>().preferredHeight = 44f;
-            var layout = rect.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.padding = new RectOffset(8, 12, 6, 6);
-            layout.spacing = 14f;
-            layout.childAlignment = TextAnchor.MiddleLeft;
-            layout.childControlWidth = layout.childControlHeight = true;
-            layout.childForceExpandWidth = layout.childForceExpandHeight = false;
-
-            var avatar = NewRect("Avatar", rect, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            row.avatar = avatar.gameObject.AddComponent<Image>();
-            row.avatar.sprite = CircleSprite();
-            var avatarSize = avatar.gameObject.AddComponent<LayoutElement>();
-            avatarSize.preferredWidth = avatarSize.preferredHeight = 32f;
-            row.initial = NewText("Initial", avatar, 20, FontStyles.Bold, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-
-            // Wireframe 02-3: the seat's placeholder puppet, numbered by seat
-            avatar.gameObject.AddComponent<Mask>();
-            row.puppet = Puppet.Create(avatar, new Vector2(0.5f, 0f), index + 1, 64f);
-            ((RectTransform)row.puppet.transform).anchoredPosition = new Vector2(0f, -33f);
-
-            row.name = NewText("Name", rect, 24, FontStyles.Normal, TextAlignmentOptions.MidlineLeft,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            row.name.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-
-            row.hostBadge = Badge(rect, "HOST", AccentColor);
-            row.youBadge = Badge(rect, "YOU", YouColor);
-            return row;
-        }
-
-        private void BuildStatusBar(Transform canvas)
-        {
-            var bar = NewRect("Status", canvas, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-520f, 28f), new Vector2(520f, 76f));
-            Rounded(bar.gameObject.AddComponent<Image>(), new Color(0f, 0f, 0f, 0.35f), 24);
-            statusText = NewText("Text", bar, 20, FontStyles.Normal, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, new Vector2(24f, 0f), new Vector2(-24f, 0f));
-            statusText.color = MutedText;
-        }
-
-        // ---------- Small builders ----------
-
-        private static RectTransform Column(RectTransform panel, float spacing, float padding)
-        {
-            var column = NewRect("Column", panel, Vector2.zero, Vector2.one, new Vector2(padding, padding), new Vector2(-padding, -padding));
-            var layout = column.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.spacing = spacing;
-            layout.childControlWidth = layout.childControlHeight = true;
-            layout.childForceExpandWidth = true;
-            layout.childForceExpandHeight = false;
-            return column;
-        }
-
-        private static T Row<T>(Transform parent, float height, System.Func<RectTransform, T> fill)
-        {
-            var row = NewRect("Row", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            row.gameObject.AddComponent<LayoutElement>().preferredHeight = height;
-            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 12f;
-            layout.childControlWidth = layout.childControlHeight = true;
-            layout.childForceExpandWidth = layout.childForceExpandHeight = true;
-            return fill(row);
-        }
-
-        private static TextMeshProUGUI Caption(Transform parent, string text)
-        {
-            var label = NewText("Caption", parent, 16, FontStyles.Bold, TextAlignmentOptions.BottomLeft,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            label.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
-            label.characterSpacing = 6f;
-            label.color = MutedText;
-            label.text = text;
-            return label;
-        }
-
-        private static void Spacer(Transform parent, float height)
-        {
-            NewRect("Spacer", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero)
-                .gameObject.AddComponent<LayoutElement>().preferredHeight = height;
-        }
-
-        private static void OrDivider(Transform parent)
-        {
-            Row<object>(parent, 36f, r =>
-            {
-                r.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
-                r.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
-                Line(r);
-                var or = NewText("Or", r, 16, FontStyles.Bold, TextAlignmentOptions.Center,
-                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                var orSize = or.gameObject.AddComponent<LayoutElement>();
-                orSize.preferredWidth = 48f;
-                orSize.flexibleWidth = 0f;
-                or.color = DimText;
-                or.text = "OR";
-                Line(r);
-                return null;
-            });
-        }
-
-        private static void Line(Transform parent)
-        {
-            var line = NewRect("Line", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            line.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.08f);
-            var size = line.gameObject.AddComponent<LayoutElement>();
-            size.preferredHeight = 2f;
-            size.flexibleWidth = 1f;
-        }
-
-        private static GameObject Badge(Transform parent, string text, Color color)
-        {
-            var rect = NewRect(text + "Badge", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Rounded(rect.gameObject.AddComponent<Image>(), new Color(color.r, color.g, color.b, 0.18f), 12);
-            var size = rect.gameObject.AddComponent<LayoutElement>();
-            size.preferredWidth = 72f;
-            size.preferredHeight = 28f;
-            var label = NewText("Label", rect, 14, FontStyles.Bold, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            label.characterSpacing = 6f;
-            label.color = color;
-            label.text = text;
-            return rect.gameObject;
-        }
-
-        private static TMP_InputField NewInput(Transform parent, string hint, int maxLength, float height)
-        {
-            var root = NewRect("Input", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Image background = Rounded(root.gameObject.AddComponent<Image>(), Color.white, 14);
-            root.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 1f, 1f, 0.07f);
-            var element = root.gameObject.AddComponent<LayoutElement>();
-            element.preferredHeight = height;
-            element.flexibleWidth = 2f;
-
-            var area = NewRect("Text Area", root, Vector2.zero, Vector2.one, new Vector2(20f, 6f), new Vector2(-20f, -6f));
+            RectTransform box = Board.Box(parent, "Input", left, top, width, height, Color.white, 6f, Ink, 2f);
+            Image background = box.GetComponent<Image>();
+            background.raycastTarget = true;
+            var area = NewRect("Text Area", box, Vector2.zero, Vector2.one, new Vector2(14f * Board.S, 4f), new Vector2(-14f * Board.S, -4f));
             area.gameObject.AddComponent<RectMask2D>();
-
-            var placeholder = NewText("Placeholder", area, 26, FontStyles.Italic, TextAlignmentOptions.MidlineLeft,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var placeholder = NewText("Placeholder", area, 16f * Board.S, FontStyles.Italic, TextAlignmentOptions.MidlineLeft, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             placeholder.text = hint;
-            placeholder.color = DimText;
-
-            var text = NewText("Text", area, 26, FontStyles.Normal, TextAlignmentOptions.MidlineLeft,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-
-            var field = root.gameObject.AddComponent<TMP_InputField>();
+            placeholder.color = new Color(0f, 0f, 0f, 0.35f);
+            var text = NewText("Text", area, 16f * Board.S, FontStyles.Normal, TextAlignmentOptions.MidlineLeft, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            text.color = Ink;
+            var field = box.gameObject.AddComponent<TMP_InputField>();
             field.targetGraphic = background;
-            field.colors = Tints(FieldColor);
+            field.transition = Selectable.Transition.None;
             field.textViewport = area;
             field.textComponent = text;
             field.placeholder = placeholder;
             field.characterLimit = maxLength;
             field.lineType = TMP_InputField.LineType.SingleLine;
-            field.caretColor = AccentColor;
+            field.caretColor = UITheme.Brick;
             field.customCaretColor = true;
-            field.selectionColor = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.35f);
+            field.selectionColor = UITheme.WithAlpha(UITheme.Gold, 0.45f);
             return field;
+        }
+
+        // ---------- Seated: board 02, the waiting room ----------
+
+        private void BuildRoomView()
+        {
+            roomView = Board.Rect(board, "RoomView", 0f, 0f, 1280f, 720f);
+
+            // 02 header: left 40, top 30
+            roleLabel = Board.Text(roomView, "Role", "ONLINE GAME · HOST", 40f, 30f, 400f, 14f, 11f, UITheme.Gold, bold: true, letterSpacing: 1f);
+            Board.Text(roomView, "Title", "WAITING ROOM", 40f, 47f, 400f, 44f, 44f, UITheme.Cream, BoardFont.Title, letterSpacing: 1f);
+
+            // 02-1 Join code card: left 440, top 40, 400 wide, padding 16 20, cream, 4 px border, radius 10
+            RectTransform card = Board.Box(roomView, "JoinCode", 440f, 40f, 400f, 105f, UITheme.Cream, 10f, Ink, 4f);
+            Board.Text(card, "Label", "JOIN CODE", 24f, 20f, 200f, 14f, 11f, UITheme.Brick, bold: true, letterSpacing: 1f);
+            codeText = Board.Text(card, "Code", "", 24f, 30f, 300f, 60f, 48f, Ink, BoardFont.Title, letterSpacing: 8f);
+            Board.Chip(card, "Copy", 400f - 4f - 20f - 61f, (105f - 33f) / 2f, 61f, 33f, Ink, UITheme.Cream, 13f, CopyCode);
+
+            // 02-2 This table: right 40, top 40, padding 14 18, 2 px gold border, radius 10
+            tableBox = Board.Rect(roomView, "TableInfoHolder", 0f, 0f, 1280f, 720f);
+
+            // 02-3 to 02-5 seat cards: six columns from left 90, 190 apart, top 300
+            seatsRoot = Board.Rect(roomView, "Seats", 0f, 0f, 1280f, 720f);
+
+            // 02-8 flavour line: top 520, centred, Special Elite 17, cream at 80%
+            flavorText = Board.Text(roomView, "Flavor", "", 0f, 520f, 1280f, 22f, 17f, UITheme.WithAlpha(UITheme.Cream, 0.8f), BoardFont.Flavor,
+                align: TextAlignmentOptions.Top);
+
+            // 02-6 bottom left: Leave, then the empty-seat rule
+            joinButtons.Add(Board.Poster(roomView, "LEAVE", 40f, 624.4f, 84f, 48f, Board.Hex("#1A1412"), UITheme.Cream, 18f, -1f, Leave,
+                border: DashColor, shadow: false));
+            RectTransform rule = Board.Box(roomView, "EmptySeats", 138f, 616.8f, 222f, 63.2f, Board.Hex("#18141A"), 8f, Board.Hex("#4A4A4A"), 2f);
+            Board.Text(rule, "Label", "EMPTY SEATS AT START", 16f, 12f, 200f, 14f, 11f, Muted, bold: true, letterSpacing: 1f);
+            RectTransform fill = Board.Box(rule, "Fill", 16f, 29.2f, 96f, 22f, UITheme.Gold, 4f);
+            Board.Text(fill, "Label", "Fill with bots", 0f, 0f, 96f, 22f, 12f, Ink, bold: true, align: TextAlignmentOptions.Center);
+            RectTransform empty = Board.Box(rule, "LeaveEmpty", 120f, 29.2f, 90f, 22f, Slate, 4f);
+            Board.Text(empty, "Label", "Leave empty", 0f, 0f, 90f, 22f, 12f, UITheme.WithAlpha(UITheme.Cream, 0.45f), bold: true, align: TextAlignmentOptions.Center);
+
+            // 02-7 bottom right: who's ready, then Start game (host) or a waiting note (guests)
+            readyText = Board.Text(roomView, "Ready", "", 600f, 630f, 378f, 36f, 13f, Muted, align: TextAlignmentOptions.TopRight);
+            startButton = Board.Poster(roomView, "START GAME", 992f, 616f, 248f, 64f, UITheme.Brick, UITheme.Cream, 30f, -1f, () => sessions.StartGame());
+            waitingForHost = Board.Text(roomView, "WaitingForHost", "Waiting for the host to start...", 992f, 636f, 248f, 24f, 16f,
+                UITheme.Cream, BoardFont.Flavor, align: TextAlignmentOptions.TopRight).gameObject;
+        }
+
+        private void LateUpdate()
+        {
+            if (flavorText != null && roomView != null && roomView.gameObject.activeSelf)
+                flavorText.text = FlavorLines[(int)(Time.unscaledTime / 6f) % FlavorLines.Length];
+        }
+
+        private static readonly string[] FlavorLines =
+        {
+            "\"Only some of you are getting in. Smile anyway.\"",
+            "\"Pack light. The bunker has a strict two-guest policy.\"",
+            "\"Trust is a renewable resource. Supplies are not.\"",
+            "\"Somebody at this table is lying. Possibly you.\"",
+            "\"Water, food, medicine, fun. Pick three. Steal the fourth.\"",
+        };
+
+        // ---------- Refresh ----------
+
+        private void Refresh()
+        {
+            if (joinView == null) return;
+            bool seated = sessions.InSession;
+            joinView.gameObject.SetActive(!seated);
+            roomView.gameObject.SetActive(seated);
+            if (!seated) return;
+
+            List<SessionManager.SeatInfo> seats = sessions.GetSeats();
+            // This layout has no READY button: a guest is ready as soon as they sit down (the host waits for READY)
+            if (!sessions.IsHost && !markedReady && seats.Exists(s => s.isYou && !s.ready))
+            {
+                markedReady = true;
+                _ = sessions.SetReadyAsync(true);
+            }
+            roleLabel.text = sessions.IsHost ? "ONLINE GAME · HOST" : "ONLINE GAME · GUEST";
+            string code = sessions.JoinCode ?? "";
+            codeText.text = code.Length == 6 ? code.Substring(0, 3) + " " + code.Substring(3) : code;
+
+            int tableSize = Mathf.Max(seats.Count, SessionManager.MinPlayers);
+            BuildTableInfo($"{tableSize} PLAYERS · {TDTS.Managers.GameManager.BunkerSeatsFor(tableSize)} BUNKER SEATS");
+
+            int bots = Mathf.Max(0, SessionManager.MinPlayers - seats.Count);
+            readyText.text = $"{seats.Count} of {seats.Count} ready" + (bots > 0 ? $"\n{bots} bot{(bots == 1 ? "" : "s")} will fill the empty seats" : "\nNeed at least 4 players");
+            startButton.gameObject.SetActive(sessions.IsHost);
+            waitingForHost.SetActive(!sessions.IsHost);
+
+            var key = new System.Text.StringBuilder();
+            foreach (var s in seats) key.Append(s.name).Append(s.isHost).Append(s.isYou).Append('|');
+            if (key.ToString() == seatsShown) return;
+            seatsShown = key.ToString();
+            for (int i = seatsRoot.childCount - 1; i >= 0; i--) Destroy(seatsRoot.GetChild(i).gameObject);
+            for (int i = 0; i < SessionManager.MaxPlayers; i++)
+            {
+                float left = 90f + i * 190f;
+                if (i < seats.Count) Seat(left, i, seats[i].isYou ? "You" : seats[i].name, seats[i].isHost ? "HOST" : null);
+                else if (i < SessionManager.MinPlayers) Seat(left, i, "Bot", "BOT");
+                else EmptySeat(left, i);
+            }
+        }
+
+        /// <summary>02-2: the table info box, sized to its widest line and pinned 40 px from the right.</summary>
+        private void BuildTableInfo(string title)
+        {
+            if (tableTitle != null && tableTitle.text == title) return;
+            for (int i = tableBox.childCount - 1; i >= 0; i--) Destroy(tableBox.GetChild(i).gameObject);
+            float width = Board.Measure(tableBox, title, 26f, BoardFont.Title) + 36f + 4f;
+            RectTransform box = Board.Box(tableBox, "TableInfo", 1280f - 40f - width, 40f, width, 98.8f, Board.Hex("#131820"), 10f, UITheme.Gold, 2f);
+            Board.Text(box, "Label", "THIS TABLE", 20f, 16f, width, 14f, 11f, UITheme.Gold, bold: true, letterSpacing: 1f);
+            tableTitle = Board.Text(box, "Title", title, 20f, 35.2f, width, 30f, 26f, UITheme.Cream, BoardFont.Title);
+            Board.Text(box, "Hint", "5 or 6 players = 3 seats", 20f, 67.2f, width, 16f, 12f, Muted);
+        }
+
+        /// <summary>02-3 / 02-4: a taken seat. Card 150 (+3 border), radius 12, gold border, puppet at 20,22 scale .85.</summary>
+        private void Seat(float left, int index, string name, string badge)
+        {
+            RectTransform card = Board.Box(seatsRoot, $"Seat{index + 1}", left, 300f, 156f, 156f, Board.Hex("#2A2730"), 12f, UITheme.Gold, 3f);
+            var glow = Board.Glow(card, "Glow", 43f, 20f, 70f, 50f, 20f, 10f, UITheme.WithAlpha(Board.Hex("#3A3640"), 0.9f));
+            glow.transform.SetSiblingIndex(1);
+            var window = Board.Rect(card, "Window", 3f, 3f, 150f, 150f);
+            window.gameObject.AddComponent<RectMask2D>();
+            bool big = index % 2 == 0;
+            float w = big ? 124f : 94f, h = big ? 148f : 140f;
+            Puppet.Create(window, new Vector2((20f + w / 2f) / 150f, 1f - (22f + h * 0.85f) / 150f), index + 1, h * 0.85f * Board.S, big);
+
+            if (badge == "HOST")
+            {
+                RectTransform tag = Board.Box(card, "Host", 156f - 3f - 8f - 42f, 11f, 42f, 16f, UITheme.Gold, 4f);
+                Board.Text(tag, "Label", "HOST", 0f, 0f, 42f, 16f, 10f, Ink, bold: true, letterSpacing: 1f, align: TextAlignmentOptions.Center);
+            }
+            else if (badge == "BOT")
+            {
+                RectTransform tag = Board.Box(card, "Bot", 11f, 11f, 36f, 16f, UITheme.TealDark, 4f);
+                Board.Text(tag, "Label", "BOT", 0f, 0f, 36f, 16f, 10f, UITheme.Cream, bold: true, letterSpacing: 1f, align: TextAlignmentOptions.Center);
+            }
+
+            Board.Text(seatsRoot, "Name", name, left - 20f, 464f, 196f, 16f, 14f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Top);
+            RectTransform ready = Board.Box(seatsRoot, "Ready", left + 3f, 486f, 150f, 24f, Ready, 6f);
+            Board.Text(ready, "Label", "READY", 0f, 0f, 150f, 24f, 12f, UITheme.Cream, bold: true, align: TextAlignmentOptions.Center);
+        }
+
+        /// <summary>02-5: an empty seat. Dashed #6A6058 outline, the seat number in Anton and "+ Add bot".</summary>
+        private void EmptySeat(float left, int index)
+        {
+            Board.Dashed(seatsRoot, $"Seat{index + 1}", left, 300f, 156f, 156f, DashColor);
+            Board.Text(seatsRoot, "Number", (index + 1).ToString("00"), left, 344f, 156f, 30f, 26f, Muted, BoardFont.Title, align: TextAlignmentOptions.Top);
+            Board.Text(seatsRoot, "Waiting", "Waiting for player", left, 382f, 156f, 16f, 12f, Muted, align: TextAlignmentOptions.Top);
+            Board.Chip(seatsRoot, "+ Add bot", left + 3f, 464f, 150f, 32f, Slate, UITheme.Cream, 12f,
+                () => ShowStatus("Bots fill the empty seats up to 4 players for now."), 6f, Board.Hex("#555555"), 2f);
+        }
+
+        private static Transform PlainCanvas(Transform parent)
+        {
+            var go = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            go.transform.SetParent(parent, false);
+            go.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = go.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            return go.transform;
         }
     }
 }

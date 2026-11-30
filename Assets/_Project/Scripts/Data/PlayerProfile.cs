@@ -13,7 +13,12 @@ namespace TDTS.Data
     public class PlayerProfile
     {
         public const int HistoryLength = 10;
-        private const string Key = "profile.v1";
+        private const string BaseKey = "profile.v1";
+        // Each signed-in name keeps its own record on this device; a guest uses the plain key
+        private static string Key => string.IsNullOrEmpty(Account) ? BaseKey : BaseKey + "." + Account.ToLowerInvariant();
+
+        /// <summary>Which character from the cast (1-6) you play as: the mirror and your portrait show it.</summary>
+        public int character = 1;
 
         public int gamesPlayed;
         public int wins;            // made it into the bunker
@@ -86,6 +91,74 @@ namespace TDTS.Data
             Save();
             return newBest;
         }
+
+        // ---------- Sign in / sign out (local accounts on this device; no online login yet) ----------
+
+        private const string AccountKey = "account.current", AccountsKey = "account.list";
+
+        /// <summary>The signed-in name, or empty for a guest.</summary>
+        public static string Account => PlayerPrefs.GetString(AccountKey, "");
+
+        public static bool SignedIn => !string.IsNullOrEmpty(Account);
+
+        /// <summary>Names that have signed in on this device, most recent first.</summary>
+        public static List<string> Accounts()
+        {
+            var list = new List<string>();
+            foreach (string n in PlayerPrefs.GetString(AccountsKey, "").Split('|'))
+                if (!string.IsNullOrWhiteSpace(n) && !list.Contains(n)) list.Add(n);
+            return list;
+        }
+
+        private static void SaveAccounts(List<string> list)
+        {
+            PlayerPrefs.SetString(AccountsKey, string.Join("|", list));
+        }
+
+        /// <summary>Signs in as name (made if new); your record and look switch to theirs.</summary>
+        public static void SignIn(string name)
+        {
+            name = (name ?? "").Replace("|", "").Trim();
+            if (name.Length == 0) return;
+            var list = Accounts();
+            list.RemoveAll(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+            list.Insert(0, name);
+            SaveAccounts(list);
+            PlayerPrefs.SetString(AccountKey, name);
+            PlayerPrefs.Save();
+            cached = null;
+        }
+
+        /// <summary>Back to a guest; the signed-in record stays saved for next time.</summary>
+        public static void SignOut()
+        {
+            PlayerPrefs.SetString(AccountKey, "");
+            PlayerPrefs.Save();
+            cached = null;
+        }
+
+        /// <summary>Renames the signed-in account (its record moves with it). Returns false if the name is taken or empty.</summary>
+        public static bool Rename(string newName)
+        {
+            newName = (newName ?? "").Replace("|", "").Trim();
+            if (newName.Length == 0 || !SignedIn) return false;
+            var list = Accounts();
+            if (list.Exists(n => string.Equals(n, newName, StringComparison.OrdinalIgnoreCase) && !string.Equals(n, Account, StringComparison.OrdinalIgnoreCase)))
+                return false;
+            string json = JsonUtility.ToJson(Current);
+            PlayerPrefs.DeleteKey(Key);
+            list.RemoveAll(n => string.Equals(n, Account, StringComparison.OrdinalIgnoreCase));
+            list.Insert(0, newName);
+            SaveAccounts(list);
+            PlayerPrefs.SetString(AccountKey, newName);
+            PlayerPrefs.SetString(Key, json);
+            PlayerPrefs.Save();
+            cached = null;
+            return true;
+        }
+
+        /// <summary>Saves a change to the look (character).</summary>
+        public void SaveLook() => Save();
 
         /// <summary>Wipes the record on this device.</summary>
         public static void Reset()

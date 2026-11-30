@@ -170,7 +170,7 @@ namespace TDTS.EditorTools
                                              "Discarded: out of the game from the start. NeverDrawn: at the bottom of the pile."),
                 settings.keyStart);
             settings.bunkerSeats = EditorGUILayout.IntSlider(
-                new GUIContent("Bunker seats", "0 = like the game: always 2 seats."), settings.bunkerSeats, 0, 4);
+                new GUIContent("Bunker seats", "0 = like the game: 2 seats, 3 with 5-6 players."), settings.bunkerSeats, 0, 4);
 
             settings.rondo = EditorGUILayout.Toggle(new GUIContent("Rondo"), settings.rondo);
             if (settings.rondo)
@@ -226,7 +226,7 @@ namespace TDTS.EditorTools
             switch (tab)
             {
                 case 0:
-                    Explain("The whole run at a glance. The bunker has 2 seats, so with 4 players the fair share is 50% each.");
+                    Explain("The whole run at a glance. With 4 players the bunker has 2 seats, so the fair share is 50% each.");
                     DrawTable(stats.OverviewHeader, stats.OverviewRows(runSettings), 250);
                     break;
                 case 1:

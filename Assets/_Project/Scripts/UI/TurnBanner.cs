@@ -71,9 +71,17 @@ namespace TDTS.UI
             card.localScale = Vector3.one;
 
             yield return new WaitForSeconds(ShowSeconds);
+            // Board 03-8: then it shrinks into the timer ring beside it
+            Vector3 from = card.localPosition;
+            Vector3 to = TableRoom.Current != null ? from + new Vector3((843f - 640f) * Board.S, -(155f - 162f) * Board.S, 0f) : from;
             for (float t = 1f; t > 0f; t -= Time.deltaTime / FadeOutSeconds)
             {
                 fade.alpha = t;
+                if (TableRoom.Current != null)
+                {
+                    card.localScale = Vector3.one * Mathf.Lerp(0.15f, 1f, t);
+                    card.localPosition = Vector3.Lerp(to, from, t);
+                }
                 yield return null;
             }
             Destroy(banner.gameObject);
@@ -82,11 +90,46 @@ namespace TDTS.UI
         }
 
         /// <summary>
+        /// Board 03-8 exactly: 490,120, 300 wide, padding 10 0, gold, 4 px charcoal border, radius 8,
+        /// rotate(-2deg), box-shadow 0 6px 0 charcoal; YOUR TURN in Anton 40 (letter-spacing 2) over
+        /// "Day: 1 action" in Roboto 13. No dimming: the board shows the table around it.
+        /// </summary>
+        private void BuildBoardStamp(Transform canvas)
+        {
+            banner = Board.Rect(canvas, "TurnBanner", 0f, 0f, 1280f, 720f);
+            banner.anchorMin = banner.anchorMax = new Vector2(0.5f, 0.5f);
+            banner.pivot = new Vector2(0.5f, 0.5f);
+            banner.anchoredPosition = Vector2.zero;
+            banner.SetAsLastSibling();
+            var fade = banner.gameObject.AddComponent<CanvasGroup>();
+            fade.blocksRaycasts = false;
+            fade.interactable = false;
+            fade.alpha = 0f;
+
+            card = Board.Rect(banner, "Stamp", 490f, 120f, 300f, 83.6f);
+            card.pivot = new Vector2(0.5f, 0.5f);
+            card.anchoredPosition += new Vector2(150f * Board.S, -41.8f * Board.S);
+            card.localEulerAngles = new Vector3(0f, 0f, 2f); // CSS rotate(-2deg) is counter-clockwise
+            Board.Box(card, "Face", 0f, 0f, 300f, 83.6f, UITheme.Gold, 8f, UITheme.Charcoal, 4f, shadow: new Vector2(0f, 6f));
+            Board.Text(card, "Title", "YOUR TURN", 0f, 12f, 300f, 44f, 40f, UITheme.Charcoal, BoardFont.Title, letterSpacing: 2f,
+                align: TextAlignmentOptions.Top);
+            bool night = view.CurrentState == GameState.NightPhase;
+            int n = view.ActionsLeft;
+            Board.Text(card, "Actions", night ? $"Night: {n} actions, one must be a Peek" : $"Day: {(n == 1 ? "1 action" : n + " actions")}",
+                0f, 56f, 300f, 16f, 13f, UITheme.Charcoal, align: TextAlignmentOptions.Top);
+        }
+
+        /// <summary>
         /// Wireframe 03-8: a gold YOUR TURN stamp, tilted a little, with the phase and how many
         /// actions you have underneath. The table dims slightly behind it.
         /// </summary>
         private void Build(Transform canvas)
         {
+            if (TableRoom.Current != null)
+            {
+                BuildBoardStamp(canvas);
+                return;
+            }
             banner = NewRect("TurnBanner", canvas, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             banner.SetAsLastSibling();
             var fade = banner.gameObject.AddComponent<CanvasGroup>();

@@ -78,7 +78,18 @@ namespace TDTS.UI
         public static RectTransform NewPanel(string name, Transform parent, Vector2 offsetMin, Vector2 offsetMax)
         {
             var panel = NewRect(name, parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), offsetMin, offsetMax);
-            WoodPanel(panel.gameObject.AddComponent<Image>());
+            // Design feedback (Nov 26): the grey riveted plate (UI3/panel_frame, 9-sliced) frames every
+            // settings / tutorial / profile style pop-up; the wooden panel if it's missing
+            Sprite frame = ArtKit.Get("UI3/panel_frame");
+            Image back = panel.gameObject.AddComponent<Image>();
+            if (frame != null)
+            {
+                back.sprite = frame;
+                back.type = Image.Type.Sliced;
+                back.pixelsPerUnitMultiplier = 0.5f; // chunkier rivets and edges at panel size
+                back.color = Color.white;
+            }
+            else WoodPanel(back);
             var shadow = panel.gameObject.AddComponent<Shadow>();
             shadow.effectColor = new Color(0f, 0f, 0f, 0.45f);
             shadow.effectDistance = new Vector2(0f, -10f);
@@ -89,17 +100,37 @@ namespace TDTS.UI
         public static Button MakeButton(Transform parent, string text, Color color, UnityEngine.Events.UnityAction onClick, float size)
         {
             var rect = NewRect(text, parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Image background = Plate(rect.gameObject.AddComponent<Image>(), Color.white, 14);
+            // Design feedback (Nov 26): every button is the wooden plate (UI3/btn_small), every way out the
+            // dark plate (UI3/btn_quit), both 9-sliced; the colour only tints them a little (lit vs not)
+            Sprite skin = ArtKit.Get(IsExit(text) ? "UI3/btn_quit" : "UI3/btn_small");
+            Image background = rect.gameObject.AddComponent<Image>();
+            if (skin != null) ArtKit.Skin(background, skin);
+            else Plate(background, Color.white, 14);
             rect.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = background;
-            button.colors = Tints(color);
+            button.colors = Tints(skin != null ? Color.Lerp(Color.white, color, 0.35f) : color);
             button.onClick.AddListener(onClick);
 
             var label = NewText("Label", rect, size, FontStyles.Bold, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-8f, 0f));
+                Vector2.zero, Vector2.one, new Vector2(skin != null ? 22f : 8f, skin != null ? 4f : 0f), new Vector2(skin != null ? -22f : -8f, 0f));
             label.text = text;
+            if (skin != null) label.color = UITheme.Cream;
+            // One line always ("Save name" used to wrap): shrink to fit instead
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 12f;
+            label.fontSizeMax = size;
             return button;
+        }
+
+        /// <summary>Buttons that close or leave something get the dark exit plate.</summary>
+        public static bool IsExit(string text)
+        {
+            string t = text.ToLowerInvariant();
+            foreach (string word in new[] { "done", "got it", "close", "quit", "main menu", "cancel", "leave", "exit", "sign out", "menu" })
+                if (t.Contains(word)) return true;
+            return false;
         }
 
         public static TextMeshProUGUI NewText(string name, Transform parent, float size, FontStyles style,

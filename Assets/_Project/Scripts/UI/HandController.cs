@@ -66,6 +66,7 @@ namespace TDTS.UI
             GameView.Current.OnHandsChanged += HandleHandsChanged;
             GameView.Current.OnTargetChanged += Refresh; // selected card changed
             GameView.Current.OnLocalPeek += Peek;
+            GameView.Current.OnTurnChanged += Refresh; // the fan changes size between your turn and waiting
             Refresh(); // hands may already have been dealt before we subscribed
         }
 
@@ -75,6 +76,7 @@ namespace TDTS.UI
             GameView.Current.OnHandsChanged -= HandleHandsChanged;
             GameView.Current.OnTargetChanged -= Refresh;
             GameView.Current.OnLocalPeek -= Peek;
+            GameView.Current.OnTurnChanged -= Refresh;
         }
 
         private void HandleHandsChanged()
@@ -92,6 +94,15 @@ namespace TDTS.UI
             if (me == null || index >= me.hand.Count) return;
 
             CardData card = me.hand[index];
+
+            // Design feedback (Nov 25): at Night a click on a card you haven't peeked flips it over (1 action;
+            // free during the 10 s pause after your last action)
+            IGameView v = GameView.Current;
+            if (TableRoom.Current != null && v.CurrentState == GameState.NightPhase && !card.peeked)
+            {
+                if (v.IsLocalTurn) v.PeekForLocalPlayer(index);
+                return;
+            }
 
             // A tap only picks the card, for Peek, Trade, Swap or Play card. Peeking is its own button.
             GameView.Current.SelectCard(index);
@@ -121,6 +132,13 @@ namespace TDTS.UI
 
             // Hover (PC) or long-press (phone) shows what the card does (wireframe 03-10)
             CardTooltip.Attach(slot.root, () => CardAt(index), () => CardAt(index)?.peeked == true);
+
+            // Design feedback (Nov 25): cards are dragged onto players, and grow and glow when hovered
+            if (TableRoom.Current != null)
+            {
+                CardDrag.Attach(slot.root, index);
+                HoverGlow.Add(slot.root, 1.25f, 30f * Board.S, 0.15f);
+            }
 
             // Centre pivot, so a picked card grows evenly from its middle
             var rect = (RectTransform)slot.root.transform;
@@ -177,6 +195,11 @@ namespace TDTS.UI
         private void LayOutCards(int count)
         {
             if (count == 0) return;
+            if (TableRoom.Current != null)
+            {
+                LayOutBoardFan(count);
+                return;
+            }
             float width = ((RectTransform)cards[0].root.transform).rect.width;
             float room = ((RectTransform)transform).rect.width;
             float step = count > 1 ? Mathf.Min(width * 0.82f, (room - width) / (count - 1)) : 0f;
@@ -198,20 +221,201 @@ namespace TDTS.UI
             if (front >= 0 && front < count) cards[front].root.transform.SetAsLastSibling();
         }
 
+        /// <summary>
+        /// Board 03 fan: cards 104 x 146, 90 px apart (closer when the hand is big), turned 8 degrees apart
+        /// around their bottom edge, bottoms at y 718 of the board; the picked card rises 34 px.
+        /// </summary>
+        private void LayOutBoardFan(int count)
+        {
+            // Board 05-4: while it isn't your turn the cards are 96 x 134, 86 apart, a little lower
+            IGameView view = GameView.Current;
+            bool waiting = !view.IsLocalTurn && !(view.HasPendingTrade && view.TradeTo == view.LocalPlayer);
+            float scale = waiting ? 96f / 104f : 1f;
+            float room = ((RectTransform)transform).rect.width;
+            float width = 104f * Board.S * scale;
+            float step = count > 1 ? Mathf.Min((waiting ? 86f : 90f) * Board.S, (room - width) / (count - 1)) : 0f;
+            float start = room / 2f - (count - 1) * step / 2f;
+            int picked = view.SelectedCardIndex, asked = AskedForIndex();
+            for (int i = 0; i < count; i++)
+            {
+                var rect = (RectTransform)cards[i].root.transform;
+                rect.pivot = new Vector2(0.5f, 0f);
+                rect.sizeDelta = new Vector2(104f * Board.S, 146f * Board.S);
+                float fromMiddle = i - (count - 1) / 2f;
+                bool up = !waiting && (i == picked || i == asked || i == peekIndex);
+                // Every card leans, never two the same way (flat cards look stiff). The card glides there.
+                CardMotion.On(rect.gameObject).SetTarget(
+                    new Vector2(start + i * step, ((waiting ? -100f : -84f) + (up ? 34f : 0f)) * Board.S),
+                    TableInput.Tilt(i, count) * (waiting ? 1.7f : 2f), scale);
+                HoverGlow glow = rect.GetComponent<HoverGlow>();
+                if (glow != null) glow.SetLayoutScale(scale);
+                rect.SetSiblingIndex(i);
+            }
+            int front = peekIndex >= 0 && peekIndex < count ? peekIndex : asked >= 0 ? asked : picked;
+            if (front >= 0 && front < count) cards[front].root.transform.SetAsLastSibling();
+        }
+
+        private readonly Dictionary<int, (RectTransform face, string key)> boardFaces = new Dictionary<int, (RectTransform, string)>();
+
+        /// <summary>
+        /// Draws the board's card (104 x 146) over the scene slot, which stays as the tap target. A peek
+        /// shows the back; a peeked card gets the teal eye badge (04-4); the picked one a gold border.
+        /// </summary>
+        private void DrawBoardFace(int i, CardData card, bool revealed, bool picked)
+        {
+            CardSlotView slot = cards[i];
+            slot.background.color = new Color(0f, 0f, 0f, 0f);
+            slot.label.text = "";
+            if (typeLabels[i] != null) typeLabels[i].transform.parent.gameObject.SetActive(false);
+            peekedMarks[i].SetActive(false);
+
+            string key = $"{card.FrontName}|{card.frontUsed}|{revealed}|{picked}|{card.peeked}";
+            if (boardFaces.TryGetValue(i, out var existing) && existing.face != null && existing.key == key) return;
+            RectTransform face = existing.face;
+            if (face == null)
+            {
+                face = Board.Rect(slot.root.transform, "BoardFace", 0f, 0f, 104f, 146f);
+                face.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            }
+            CardFace.Draw(face, card, 104f, 146f, picked, revealed);
+            if (card.peeked && !revealed)
+            {
+                // Board 04-4: right -8, top -8, 26 px teal disc with a cream ring and an eye
+                RectTransform eye = Board.Ellipse(face, "Peeked", 104f - 26f + 8f, -8f, 26f, 26f, UITheme.Teal, UITheme.Cream, 2f);
+                Board.Ellipse(eye, "White", 5f, 8.5f, 16f, 9f, UITheme.Cream);
+                Board.Ellipse(eye, "Pupil", 10f, 10f, 6f, 6f, UITheme.Teal);
+            }
+            boardFaces[i] = (face, key);
+        }
+
         private void Peek(int index)
         {
+            bool showing = peekIndex >= 0;
             CancelPeek();
-            peekIndex = index;
-            Refresh();
-            peekRoutine = StartCoroutine(PeekRoutine());
+            if (showing) Refresh();
+            // The card turns over to show its back, and turns back again after peekSeconds
+            FlipSlot(index, () =>
+            {
+                if (GameView.Current?.LocalPlayer == null || index >= GameView.Current.LocalPlayer.hand.Count) return;
+                peekIndex = index;
+                Refresh();
+                peekRoutine = StartCoroutine(PeekRoutine());
+            });
         }
 
         private IEnumerator PeekRoutine()
         {
             yield return new WaitForSeconds(peekSeconds);
-            peekIndex = -1;
             peekRoutine = null;
-            Refresh();
+            int was = peekIndex;
+            FlipSlot(was, () =>
+            {
+                if (peekIndex != was || peekRoutine != null) return; // another peek took over
+                peekIndex = -1;
+                Refresh();
+            });
+        }
+
+        private void FlipSlot(int index, System.Action atMiddle)
+        {
+            CardMotion m = TableRoom.Current != null && index >= 0 && index < cards.Count ? cards[index].root.GetComponent<CardMotion>() : null;
+            if (m == null || !cards[index].root.activeInHierarchy) atMiddle();
+            else m.Flip(atMiddle);
+        }
+
+        // ---------- Cards coming and going (room layout) ----------
+
+        private readonly List<CardData> shownHand = new List<CardData>();
+        private readonly HashSet<CardData> usedShown = new HashSet<CardData>();
+        private Dictionary<CardData, (Vector3 pos, float rot)> restPlaces = new Dictionary<CardData, (Vector3, float)>();
+        private readonly Dictionary<CardData, PlayerData> lastOwners = new Dictionary<CardData, PlayerData>();
+        private Transform drawPile;
+
+        /// <summary>
+        /// Compares the hand with the one on screen: cards that left fly to whoever has them now (or the
+        /// table), cards that moved slide from their old place, new cards fly in from the deck or the
+        /// player they came from. Online the cards are rebuilt on every update, so when nothing matches
+        /// up it only deals in the extra cards at the end.
+        /// </summary>
+        private void AnimateHandChanges(List<CardData> hand)
+        {
+            IGameView view = GameView.Current;
+            Canvas canvas = GetComponentInParent<Canvas>();
+            Transform root = canvas != null ? canvas.rootCanvas.transform : transform;
+            int fresh = 0;
+            foreach (CardData c in hand) if (!shownHand.Contains(c)) fresh++;
+            bool sameCards = shownHand.Count == 0 || fresh <= Mathf.Max(0, hand.Count - shownHand.Count) + 1;
+            // The flying copy matches the hand's size on screen
+            float size = cards.Count > 0 ? cards[0].root.transform.lossyScale.x / Mathf.Max(0.0001f, root.lossyScale.x) : 1f;
+
+            if (sameCards)
+                foreach (CardData old in shownHand)
+                    if (!hand.Contains(old) && restPlaces.TryGetValue(old, out var from))
+                        Motion.FlyCard(root, old, from.pos, DestinationOf(old, view, root), size, size * 0.4f);
+
+            for (int i = 0; i < hand.Count && i < cards.Count; i++)
+            {
+                CardData c = hand[i];
+                if (i < shownHand.Count && shownHand[i] == c) continue;
+                CardMotion m = CardMotion.On(cards[i].root);
+                if (sameCards && restPlaces.TryGetValue(c, out var was)) m.StartFrom(was.pos, was.rot);
+                else if (sameCards || i >= shownHand.Count) m.StartFrom(SourceOf(c, view, root), Random.Range(-25f, 25f), 0.45f);
+            }
+
+            // A Morning card just played jumps as its USED stamp lands
+            for (int i = 0; i < hand.Count && i < cards.Count; i++)
+                if (hand[i].frontUsed && !usedShown.Contains(hand[i]))
+                {
+                    usedShown.Add(hand[i]);
+                    if (shownHand.Contains(hand[i])) CardMotion.On(cards[i].root).Bump();
+                }
+
+            shownHand.Clear();
+            shownHand.AddRange(hand);
+            lastOwners.Clear();
+            foreach (PlayerData p in view.Players)
+                if (p != view.LocalPlayer)
+                    foreach (CardData c in p.hand) lastOwners[c] = p;
+        }
+
+        private void LateUpdate()
+        {
+            if (TableRoom.Current == null || GameView.Current?.LocalPlayer == null) return;
+            var hand = GameView.Current.LocalPlayer.hand;
+            var places = new Dictionary<CardData, (Vector3, float)>();
+            for (int i = 0; i < hand.Count && i < cards.Count; i++)
+            {
+                CardMotion m = cards[i].root.GetComponent<CardMotion>();
+                if (m != null && cards[i].root.activeInHierarchy) places[hand[i]] = (m.RestWorld, m.RestRotation);
+            }
+            restPlaces = places;
+        }
+
+        private static Vector3 ZoneCentre(PlayerData p)
+        {
+            foreach (PlayerZoneController zone in FindObjectsByType<PlayerZoneController>(FindObjectsSortMode.None))
+                if (zone.Player == p)
+                {
+                    var r = (RectTransform)zone.transform;
+                    return r.TransformPoint(r.rect.center);
+                }
+            return Vector3.zero;
+        }
+
+        private Vector3 DestinationOf(CardData card, IGameView view, Transform root)
+        {
+            foreach (PlayerData p in view.Players)
+                if (p != view.LocalPlayer && p.hand.Contains(card)) return ZoneCentre(p);
+            if (view.HasPendingTrade && view.TradeTo != null && view.TradeTo != view.LocalPlayer) return ZoneCentre(view.TradeTo);
+            return root.position; // played or thrown away: onto the table
+        }
+
+        private Vector3 SourceOf(CardData card, IGameView view, Transform root)
+        {
+            if (lastOwners.TryGetValue(card, out PlayerData from)) return ZoneCentre(from);
+            if (drawPile == null) drawPile = GameObject.Find("DrawPile")?.transform;
+            if (view.CurrentState == GameState.DayPhase && drawPile != null) return drawPile.position;
+            return root.position;
         }
 
         private void CancelPeek()
@@ -291,29 +495,6 @@ namespace TDTS.UI
                 bool revealed = i == peekIndex;
 
                 // The owner always sees the front; the back only while peeking.
-                bool used = !revealed && card.HasMorningFront && card.frontUsed;
-                Sprite art = CardArt.Side(card, revealed);
-                GameObject band = typeLabels[i].transform.parent.gameObject;
-                if (art != null)
-                {
-                    // The design team's illustration; only a USED band is drawn over it
-                    cards[i].background.sprite = art;
-                    cards[i].background.type = Image.Type.Simple;
-                    cards[i].background.preserveAspect = true;
-                    cards[i].background.color = used ? CardView.UsedTint : Color.white;
-                    cards[i].label.gameObject.SetActive(false);
-                    band.SetActive(used);
-                    typeLabels[i].text = "USED";
-                    typeLabels[i].color = UITheme.Cream;
-                    peekedMarks[i].SetActive(card.peeked && !revealed);
-                    HighlightIfPicked(i);
-                    continue;
-                }
-                SundownArt.Rounded(cards[i].background, Color.white, 12);
-                cards[i].background.preserveAspect = false;
-                cards[i].label.gameObject.SetActive(true);
-                band.SetActive(true);
-
                 // Colours match the Card Gallery (CardView).
                 Color color = CardView.ColorFor(card, revealed);
                 cards[i].background.color = color;
@@ -328,28 +509,29 @@ namespace TDTS.UI
                 // Spec C6: a peeked card only shows a marker, not its back
                 peekedMarks[i].SetActive(card.peeked && !revealed);
 
-                HighlightIfPicked(i);
+                // The card picked for Trade / Play card, or asked for in a trade offered to you,
+                // lifts a little and gets a gold edge
+                bool picked = i == GameView.Current.SelectedCardIndex || i == AskedForIndex();
+
+                // Wireframe 03-9 / 06: in the room layout the card is the board's cream card face
+                if (TableRoom.Current != null)
+                {
+                    DrawBoardFace(i, card, revealed, picked);
+                    continue;
+                }
+                cards[i].root.transform.localScale = picked ? new Vector3(1.08f, 1.08f, 1f) : Vector3.one;
+                Outline outline = cards[i].root.GetComponent<Outline>();
+                if (outline != null)
+                {
+                    outline.enabled = picked;
+                    outline.effectColor = SelectedBorder;
+                    outline.effectDistance = new Vector2(4f, -4f);
+                }
             }
 
             LayOutCards(count);
             MatchNameSizes();
-        }
-
-        /// <summary>
-        /// The card picked for Trade / Play card, or asked for in a trade offered to you,
-        /// lifts a little and gets a gold edge.
-        /// </summary>
-        private void HighlightIfPicked(int i)
-        {
-            bool picked = i == GameView.Current.SelectedCardIndex || i == AskedForIndex();
-            cards[i].root.transform.localScale = picked ? new Vector3(1.08f, 1.08f, 1f) : Vector3.one;
-            Outline outline = cards[i].root.GetComponent<Outline>();
-            if (outline != null)
-            {
-                outline.enabled = picked;
-                outline.effectColor = SelectedBorder;
-                outline.effectDistance = new Vector2(4f, -4f);
-            }
+            if (TableRoom.Current != null && me != null) AnimateHandChanges(me.hand);
         }
 
         /// <summary>
@@ -365,7 +547,7 @@ namespace TDTS.UI
 
             for (int i = 0; i < cards.Count; i++)
             {
-                if (!cards[i].label.gameObject.activeInHierarchy) continue;
+                if (!cards[i].root.activeInHierarchy) continue;
                 TextMeshProUGUI name = cards[i].label;
                 name.enableAutoSizing = true;
                 name.fontSizeMin = 10f;
@@ -378,7 +560,7 @@ namespace TDTS.UI
             shared = Mathf.Max(shared, floor);
             for (int i = 0; i < cards.Count; i++)
             {
-                if (!cards[i].label.gameObject.activeInHierarchy) continue;
+                if (!cards[i].root.activeInHierarchy) continue;
                 cards[i].label.enableAutoSizing = false;
                 cards[i].label.fontSize = Mathf.Min(shared, fits[i]);
             }

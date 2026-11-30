@@ -252,7 +252,7 @@ namespace TDTS.UI
             var header = SundownFonts.Poster(Label(layer, "Header", 60, true, TextAlignmentOptions.Top, 0, 30, 1920, 74, Yellow));
             header.text = "THE COUNT";
             var sub = Label(layer, "Sub", 22, false, TextAlignmentOptions.Top, 0, 104, 1920, 30, UITheme.Cream);
-            sub.text = $"Every hand, card by card. You need 3 kinds of Supply, or the Bunker Key. The bunker has {GameManager.BunkerSeats} seats.";
+            sub.text = $"Every hand, card by card. You need 3 kinds of Supply, or the Bunker Key. The bunker has {GameView.Current?.BunkerCapacity ?? 2} seats.";
 
             // Columns share the width; with 5 or 6 players everything shrinks to fit
             int n = Mathf.Max(1, players.Count);
@@ -793,13 +793,13 @@ namespace TDTS.UI
             signText.text = winners.Count > 0 ? "SAFE IN THE BUNKER" : "NOBODY MADE IT";
             signText.color = Ink;
             var signSub = NewText("Sub", sign, 18, FontStyles.Normal, TextAlignmentOptions.Center, new Vector2(0f, 0.12f), new Vector2(1f, 0.35f), Vector2.zero, Vector2.zero);
-            signSub.text = $"DAY {view.SundownDay} · SUNDOWN · {GameManager.BunkerSeats} SEATS{(winners.Count >= GameManager.BunkerSeats ? ", BOTH TAKEN" : "")}";
+            signSub.text = $"DAY {view.SundownDay} · SUNDOWN · {view.BunkerCapacity} SEATS{(winners.Count >= view.BunkerCapacity ? (view.BunkerCapacity == 2 ? ", BOTH TAKEN" : ", ALL TAKEN") : "")}";
             signSub.characterSpacing = 4f;
             signSub.color = new Color32(0x5A, 0x4A, 0x3A, 255);
             parts.pops.Add((sign, 0f, new Vector2(0f, 60f)));
 
             // The winners, under the lamp, each on a plaque with why
-            float spacing = 470f;
+            float spacing = winners.Count >= 3 ? 400f : 470f; // three fit between the list on the left and the cans card
             float first = 960f - spacing * (winners.Count - 1) / 2f;
             for (int i = 0; i < winners.Count; i++)
             {

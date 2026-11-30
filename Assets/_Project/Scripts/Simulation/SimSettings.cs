@@ -100,7 +100,7 @@ namespace TDTS.Simulation
 
         public int bunkerSeats = 0; // 0 = like the game: always 2 seats
 
-        public int SeatsFor(int playerCount) => bunkerSeats > 0 ? bunkerSeats : TDTS.Managers.GameManager.BunkerSeats;
+        public int SeatsFor(int playerCount) => bunkerSeats > 0 ? bunkerSeats : TDTS.Managers.GameManager.BunkerSeatsFor(playerCount);
 
         public bool rondo = true;         // Rondo events from Day 6
         public bool strongRondo = false;  // from Day 4, Purge 10, Hunger/Outbreak take 2, Doomsday takes 2 days

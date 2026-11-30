@@ -131,18 +131,127 @@ namespace TDTS.Networking
         /// </summary>
         public async Task<bool> HostAsync(string playerName, bool isPublic = false)
         {
-            return await Run("Opening a table...", async () =>
+            return await Run(isPublic ? "Opening a public table..." : "Opening a table...", async () =>
             {
-                var options = new SessionOptions
-                {
-                    Name = TablePrefix + CleanName(playerName),
-                    MaxPlayers = MaxPlayers,
-                    IsPrivate = !isPublic,
-                    PlayerProperties = MyProperties(playerName),
-                }.WithRelayNetwork();
-                Attach(await MultiplayerService.Instance.CreateSessionAsync(options));
+                Attach(await WithRetry(async region => (ISession)await MultiplayerService.Instance.CreateSessionAsync(TableOptions(playerName, isPublic, region))));
                 Status(isPublic ? $"Your table is on the board. Friends can also use the code {session.Code}."
                                 : $"Private table open. Share the code {session.Code} with your group.");
+            }, playerName);
+        }
+
+        /// <summary>
+        /// The Relay region to use. Picking one skips the automatic region speed test (QoS), which times out
+        /// on some networks. Singapore is the nearest to the team; null lets Unity pick.
+        /// </summary>
+        public const string PreferredRelayRegion = "asia-southeast1";
+
+        /// <summary>
+        /// Runs a session call, retrying when Unity's servers time out (seen on slow or filtered networks):
+        /// up to 3 tries in the preferred region, then once more letting Unity pick the region.
+        /// </summary>
+        private async Task<ISession> WithRetry(Func<string, Task<ISession>> attempt)
+        {
+            Exception last = null;
+            string[] regions = { PreferredRelayRegion, PreferredRelayRegion, PreferredRelayRegion, null };
+            for (int i = 0; i < regions.Length; i++)
+            {
+                try
+                {
+                    return await attempt(regions[i]);
+                }
+                catch (Exception e) when (IsTimeout(e) || (regions[i] != null && IsRegionProblem(e)))
+                {
+                    last = e;
+                    Debug.LogWarning($"[Session] Try {i + 1} failed ({e.Message}); trying again...");
+                    Status(i + 1 < regions.Length ? $"Unity's servers are slow to answer. Trying again ({i + 2} of {regions.Length})..." : "Still trying...");
+                    await Task.Delay(1500);
+                }
+            }
+            throw last;
+        }
+
+        private static bool IsTimeout(Exception e)
+        {
+            for (Exception x = e; x != null; x = x.InnerException)
+            {
+                string m = x.Message ?? "";
+                if (m.Contains("timeout") || m.Contains("Timeout") || m.Contains("timed out") || m.Contains("relay join code")) return true;
+            }
+            return false;
+        }
+
+        private static bool IsRegionProblem(Exception e) => (e.Message ?? "").ToLowerInvariant().Contains("region");
+
+        private static SessionOptions TableOptions(string playerName, bool isPublic, string region = PreferredRelayRegion)
+        {
+            return new SessionOptions
+            {
+                Name = TablePrefix + CleanName(playerName), // "Bunker ni (host)"
+                MaxPlayers = MaxPlayers,
+                IsPrivate = !isPublic,
+                PlayerProperties = MyProperties(playerName),
+            }.WithRelayNetwork(new RelayNetworkOptions(region));
+        }
+
+        // ---------- Public tables ----------
+
+        /// <summary>One open public table in the list.</summary>
+        public struct PublicTable
+        {
+            public string id, name;
+            public int players, maxPlayers;
+        }
+
+        /// <summary>Public tables that haven't started and still have a free seat, newest first.</summary>
+        public async Task<List<PublicTable>> ListPublicTablesAsync()
+        {
+            var tables = new List<PublicTable>();
+            try
+            {
+                await SignInAsync();
+                QuerySessionsResults results = await MultiplayerService.Instance.QuerySessionsAsync(new QuerySessionsOptions { Count = 30 });
+                foreach (ISessionInfo info in results.Sessions)
+                {
+                    if (info.IsLocked || info.HasPassword || info.AvailableSlots <= 0) continue;
+                    tables.Add(new PublicTable
+                    {
+                        id = info.Id,
+                        name = string.IsNullOrWhiteSpace(info.Name) ? "Open table" : info.Name,
+                        players = info.MaxPlayers - info.AvailableSlots,
+                        maxPlayers = info.MaxPlayers,
+                    });
+                }
+            }
+            catch (Exception e)
+            {
+                if (signIn != null && signIn.IsFaulted) signIn = null;
+                Debug.LogWarning($"[Session] Couldn't list public tables: {e.Message}");
+                Status(Explain(e));
+            }
+            return tables;
+        }
+
+        /// <summary>Takes a seat at a public table from the list.</summary>
+        public async Task<bool> JoinPublicAsync(string sessionId, string playerName)
+        {
+            return await Run("Joining the table...", async () =>
+            {
+                var options = new JoinSessionOptions { PlayerProperties = MyProperties(playerName) };
+                Attach(await MultiplayerService.Instance.JoinSessionByIdAsync(sessionId, options));
+                Status("You're in. Press READY when you're set.");
+            }, playerName);
+        }
+
+        /// <summary>Quick play: sits you at any open public table, or opens a new public one if there isn't any.</summary>
+        public async Task<bool> QuickPlayAsync(string playerName)
+        {
+            return await Run("Finding a table...", async () =>
+            {
+                var quick = new QuickJoinOptions { Timeout = TimeSpan.FromSeconds(6), CreateSession = true };
+                Attach(await WithRetry(region => MultiplayerService.Instance.MatchmakeSessionAsync(quick, TableOptions(playerName, true, region))));
+                Status(IsHost
+                    ? "No open tables, so you opened a public one. Players can join from the list."
+                    : "Joined a public table. Press READY when you're set.");
             }, playerName);
         }
 
@@ -444,6 +553,8 @@ namespace TDTS.Networking
                 return "That table is full (6 players).";
             if (text.Contains("locked") || text.Contains("Locked"))
                 return "That game has already started.";
+            if (IsTimeout(e))
+                return "Unity's servers didn't answer in time. Check your internet (a school or office network, VPN or firewall can block it) and try again.";
             return $"Couldn't connect: {text}";
         }
     }

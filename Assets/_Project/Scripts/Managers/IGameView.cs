@@ -54,6 +54,8 @@ namespace TDTS.Managers
         event Action OnHandsChanged;
         event Action OnDeckChanged;
         event Action OnPlayLogChanged;
+        /// <summary>A move by the local player was refused; the reason is the hint the game gave.</summary>
+        event Action<string> OnRefused;
         event Action OnTargetChanged;
         event Action OnTurnChanged;
         event Action<RondoResult> OnRondoSpun;
@@ -68,6 +70,8 @@ namespace TDTS.Managers
         /// <summary>Steal the target's card at this index (the thief picks it).</summary>
         void StealForLocalPlayer(int victimCardIndex);
         void SwapSelectedForLocalPlayer();
+        /// <summary>Swap your picked card for the card of theirs you picked (design feedback, Nov 25).</summary>
+        void SwapForLocalPlayer(int theirCardIndex);
         void PassForLocalPlayer();
         void PeekForLocalPlayer(int handIndex);
         void AnswerTradeForLocalPlayer(bool accept);

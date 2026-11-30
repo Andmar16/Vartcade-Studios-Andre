@@ -94,7 +94,7 @@ namespace TDTS.Simulation
         public readonly Dictionary<RondoResult, RondoRow> rondo = new Dictionary<RondoResult, RondoRow>();
 
         public float AvgSurvivors => games == 0 ? 0f : (float)survivors / games;
-        /// <summary>What every strategy would get if all played equally well: 2 seats shared by everyone.</summary>
+        /// <summary>What every strategy would get if all played equally well: the bunker's seats shared by everyone.</summary>
         public int bunkerSeats = 2;
         public float FairShare => players == 0 ? 0f : Math.Min(1f, (float)bunkerSeats / players);
 
