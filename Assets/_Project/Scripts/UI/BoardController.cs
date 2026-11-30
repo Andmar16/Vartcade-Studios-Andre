@@ -28,6 +28,7 @@ namespace TDTS.UI
         {
             gameObject.AddComponent<TableRoom>(); // wireframe 03: the bunker room and the table layout
             gameObject.AddComponent<TDTS.Audio.GameMusic>(); // Day / Night / Last Days / Sundown music
+            gameObject.AddComponent<TDTS.Audio.TableSounds>(); // room bed, dial, cards, your-turn chime
             gameObject.AddComponent<TableBackdrop>();
             // The dial lives in the old wheel's slot and shows itself, covered until the Rondo wakes
             if (rondoWheel != null)

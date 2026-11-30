@@ -119,6 +119,7 @@ namespace TDTS.UI
         {
             if (busy) return;
             SetBusy(true);
+            TDTS.Audio.Sfx.Play("ui_pin", 0.7f); // your notice goes up on the board
             await sessions.HostAsync(nameField.text, makePublic);
             SetBusy(false);
         }
@@ -127,6 +128,7 @@ namespace TDTS.UI
         {
             if (busy) return;
             SetBusy(true);
+            TDTS.Audio.Sfx.Play("ui_pin", 0.7f); // the pin comes out of the notice
             bool ok = await sessions.JoinTableAsync(table, nameField.text);
             SetBusy(false);
             if (!ok) RefreshTables(); // it filled up or started: take it off the board
@@ -166,6 +168,7 @@ namespace TDTS.UI
             SessionManager.SeatInfo? me = Me();
             if (me == null) return;
             SetBusy(true);
+            TDTS.Audio.Sfx.Play("ui_stamp", 0.7f); // a rubber stamp: READY
             await sessions.SetReadyAsync(!me.Value.ready);
             SetBusy(false);
         }
@@ -199,6 +202,7 @@ namespace TDTS.UI
         {
             if (browse == null) return;
             bool seated = sessions.InSession;
+            TDTS.Audio.Sfx.Ambience(seated ? TDTS.Audio.Sfx.Bed.RoomDay : TDTS.Audio.Sfx.Bed.Street);
             browse.gameObject.SetActive(!seated);
             wait.gameObject.SetActive(seated);
             if (!seated)

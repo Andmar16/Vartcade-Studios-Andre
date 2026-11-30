@@ -114,6 +114,7 @@ namespace TDTS.UI
         // v3 room pieces (all in the 1920 x 1080 frame the art was painted in)
         private Image baseNow, baseNext, artTable, artTableNight, artLamp, artLampNight;
         private RectTransform fan, spider;
+        private bool lampSwingRight;
         private TMPro.TextMeshProUGUI calendarDays, clockDays;
         private string baseShown = "";
         private float baseFade = 1f;
@@ -402,6 +403,10 @@ namespace TDTS.UI
             // The lamp sways gently; at Night it's off
             night = Mathf.MoveTowards(night, view.EyesClosed ? 1f : 0f, Time.deltaTime / 1.2f);
             lamp.localEulerAngles = new Vector3(0f, 0f, still ? 0f : Mathf.Sin(Time.time * 0.8f) * 1.6f);
+            // Now and then the lamp's chain creaks at the end of a swing
+            bool swingingRight = Mathf.Cos(Time.time * 0.8f) > 0f;
+            if (!still && swingingRight != lampSwingRight && Random.value < 0.3f) TDTS.Audio.Sfx.Play("lamp_creak", 0.35f, 0.1f);
+            lampSwingRight = swingingRight;
             lampLight.GetComponent<RawImage>().color = UITheme.WithAlpha(LampLight, (ArtRoom ? 0.12f : 0.16f) * (1f - night));
             // The painted Night backdrop is already dark, so the v3 room needs only a touch of tint
             nightTint.color = new Color(nightTint.color.r, nightTint.color.g, nightTint.color.b, (ArtRoom ? 0.12f : 0.5f) * night);

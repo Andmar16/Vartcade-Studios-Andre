@@ -13,6 +13,8 @@ namespace TDTS.UI
     public class StreetBackdrop : MonoBehaviour
     {
         private RectTransform clouds, crows, laundry;
+        private float lastCrowPhase, nextJeepney;
+        private int laundrySide;
 
         public static bool Available => ArtKit.Has("StreetV3/street_base");
 
@@ -22,6 +24,7 @@ namespace TDTS.UI
             root.SetAsFirstSibling();
             var backdrop = root.gameObject.AddComponent<StreetBackdrop>();
             backdrop.Build(root);
+            TDTS.Audio.Sfx.Ambience(TDTS.Audio.Sfx.Bed.Street); // wind and far-off traffic
             return backdrop;
         }
 
@@ -37,6 +40,28 @@ namespace TDTS.UI
             Wash(root, "WashLeft", new Vector2(0f, 0f), new Vector2(0.55f, 1f), 0.78f, true);
             Wash(root, "WashRight", new Vector2(0.6f, 0f), new Vector2(1f, 1f), 0.55f, false);
             ScreenOverlays.Create(root, false); // OV10 warm + OV7 paper
+        }
+
+        /// <summary>
+        /// Sounds that follow the street's motion: the crows caw when they loop back across the sky, the laundry
+        /// sometimes flaps at the end of a swing, and a jeepney passes far off every minute or so.
+        /// </summary>
+        private void StreetSounds(float t)
+        {
+            float crowPhase = Mathf.Repeat(t * 22f, 360f);
+            if (crowPhase < lastCrowPhase) TDTS.Audio.Sfx.PlayAny(0.5f, "crow_caw_1", "crow_caw_2");
+            lastCrowPhase = crowPhase;
+
+            float swing = Mathf.Sin(t * 1.7f);
+            int side = swing > 0.97f ? 1 : swing < -0.97f ? -1 : 0;
+            if (side != 0 && side != laundrySide && Random.value < 0.35f) TDTS.Audio.Sfx.Play("laundry_flap", 0.5f, 0.15f);
+            if (side != 0) laundrySide = side;
+
+            if (t >= nextJeepney)
+            {
+                if (nextJeepney > 0f) TDTS.Audio.Sfx.Play("jeepney_far", 0.6f, 0.03f);
+                nextJeepney = t + Random.Range(35f, 70f);
+            }
         }
 
         private static void Wash(Transform parent, string name, Vector2 min, Vector2 max, float strength, bool darkOnLeft)
@@ -57,8 +82,9 @@ namespace TDTS.UI
 
         private void Update()
         {
-            if (GameSettings.ReduceMotion) return;
             float t = Time.unscaledTime;
+            StreetSounds(t);
+            if (GameSettings.ReduceMotion) return;
             clouds.anchoredPosition = new Vector2(Mathf.Sin(t * 0.05f) * 45f, 0f);
             crows.anchoredPosition = new Vector2(-Mathf.Repeat(t * 22f, 360f), -Mathf.Repeat(t * 22f, 360f) * 0.12f);
             laundry.localEulerAngles = new Vector3(0f, 0f, Mathf.Sin(t * 1.7f) * 1.4f);

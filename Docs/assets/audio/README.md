@@ -28,3 +28,30 @@ sample's origin; no complaints in 25 years. Re-render: `pip install pyfluidsynth
 github.com/mrbumpy409/GeneralUser-GS, `python3 songs.py [track]`.
 
 **Open:** these are v1 drafts made without listening; change tempo, instruments or melody in `songs.py` and re-render.
+
+# Sound effects v1 (Nov 30)
+
+Subtle, and tied to what already moves or happens on screen. All synthesized in `src/sfx.py` (no outside samples)
+except the music-box chime and the morning birds (GeneralUser GS). Resources/Sfx; one-shots load into memory,
+ambience beds stream. Settings has a new **Sound** slider (`GameSettings.SoundVolume`, default 0.8).
+`Scripts/Audio/Sfx.cs` plays one-shots (10 voices, small random pitch) and one ambience bed at a time (2 s crossfade).
+
+| Sound | Plays when | Where it's triggered |
+|---|---|---|
+| `ui_hover`, `ui_click` | hover / press any drawn button | `MenuButtonFx` |
+| `ui_pin` | join a table / open a table | `LobbyV3` |
+| `ui_stamp` | press READY | `LobbyV3` |
+| `amb_street` | menu and lobby board (wind, far traffic) | `StreetBackdrop.Create`, `LobbyV3` |
+| `crow_caw_1/2` | the crows loop back across the street sky (~16 s) | `StreetBackdrop` |
+| `laundry_flap` | end of a laundry swing, 35% of the time | `StreetBackdrop` |
+| `jeepney_far` | every 35-70 s, far off, passing left to right with two horn beeps | `StreetBackdrop` |
+| `amb_room_day` / `amb_room_night` | in the bunker (room tone, fan swish at the fan art's speed, lamp hum) | `TableSounds`, waiting room |
+| `lamp_creak` | end of a lamp swing, 30% of the time | `TableRoom` |
+| `dial_turn` + `night_gong` | Night falls | `TableSounds` |
+| `dial_turn` + `morning_birds` | Day comes | `TableSounds` |
+| `paper_whoosh`, `calendar_tear` | the Day / Night calendar page drops in, then tears | `PhaseCalendar` |
+| `card_draw`, `card_play`, `card_flip` | your hand grows, shrinks, or you peek | `TableSounds` |
+| `turn_chime` | your turn starts | `TableSounds` |
+| `rondo_spin`, `rondo_tick`, `rondo_land` | wheel starts, each of 16 pegs passes the pointer, it stops | `RondoDial` |
+
+Reduce motion stops the animations but not the sounds of game events; the street sounds keep their own timing.

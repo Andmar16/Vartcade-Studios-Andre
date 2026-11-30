@@ -24,9 +24,20 @@ namespace TDTS.UI
 
         private bool Active => selectable == null || selectable.IsInteractable();
 
-        public void OnPointerEnter(PointerEventData e) => hover = Active;
+        public void OnPointerEnter(PointerEventData e)
+        {
+            hover = Active;
+            if (hover) TDTS.Audio.Sfx.Play("ui_hover", 0.5f, 0.08f); // a faint paper tick
+        }
+
         public void OnPointerExit(PointerEventData e) => hover = pressed = false;
-        public void OnPointerDown(PointerEventData e) => pressed = Active;
+
+        public void OnPointerDown(PointerEventData e)
+        {
+            pressed = Active;
+            if (pressed) TDTS.Audio.Sfx.Play("ui_click", 0.7f); // wooden thock
+        }
+
         public void OnPointerUp(PointerEventData e) => pressed = false;
 
         private void Update()

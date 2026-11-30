@@ -140,7 +140,7 @@ namespace TDTS.UI
         public static GameObject Settings(Transform canvas, Action onClose = null)
         {
             RectTransform overlay = Overlay("Settings", canvas);
-            var panel = NewPanel("Panel", overlay, new Vector2(-420f, -456f), new Vector2(420f, 456f));
+            var panel = NewPanel("Panel", overlay, new Vector2(-420f, -508f), new Vector2(420f, 508f));
 
             var title = SundownFonts.Poster(NewText("Title", panel, 56, FontStyles.Normal, TextAlignmentOptions.Left,
                 new Vector2(0f, 1f), Vector2.one, new Vector2(56f, -120f), new Vector2(-56f, -36f)));
@@ -164,6 +164,9 @@ namespace TDTS.UI
 
             Slider music = MakeSlider(Row("Music", "Background music only"), GameSettings.MusicVolume);
             music.onValueChanged.AddListener(v => GameSettings.MusicVolume = v);
+
+            Slider sound = MakeSlider(Row("Sound", "Effects and room ambience"), GameSettings.SoundVolume);
+            sound.onValueChanged.AddListener(v => GameSettings.SoundVolume = v);
 
             Segmented(Row("Fullscreen", "Fill the whole screen"), new[] { "On", "Off" },
                 GameSettings.Fullscreen ? 0 : 1, i => GameSettings.Fullscreen = i == 0);

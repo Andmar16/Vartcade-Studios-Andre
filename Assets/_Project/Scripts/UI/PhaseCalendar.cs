@@ -78,6 +78,7 @@ namespace TDTS.UI
             shadow.effectDistance = new Vector2(10f, -14f);
 
             Vector2 rest = new Vector2(0f, CardHeight / 2f);
+            TDTS.Audio.Sfx.Play("paper_whoosh", 0.6f);
 
             if (GameSettings.ReduceMotion)
             {
@@ -105,6 +106,7 @@ namespace TDTS.UI
                 yield return new WaitForSeconds(HoldSeconds);
 
                 // Rip: the page swings from its top-left corner, then falls away
+                TDTS.Audio.Sfx.Play("calendar_tear", 0.8f);
                 card.pivot = new Vector2(0f, 1f);
                 card.anchoredPosition = rest - new Vector2(card.sizeDelta.x / 2f, 0f);
                 Vector2 start = card.anchoredPosition;

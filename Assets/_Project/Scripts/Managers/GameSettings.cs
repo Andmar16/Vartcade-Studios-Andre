@@ -23,6 +23,13 @@ namespace TDTS.Managers
             }
         }
 
+        /// <summary>Sound effects and ambience level (Settings > Sound), applied under the master Volume.</summary>
+        public static float SoundVolume
+        {
+            get => PlayerPrefs.GetFloat("settings.sound", 0.8f);
+            set => PlayerPrefs.SetFloat("settings.sound", Mathf.Clamp01(value));
+        }
+
         /// <summary>Background music level (Settings > Music), applied under the master Volume.</summary>
         public static float MusicVolume
         {

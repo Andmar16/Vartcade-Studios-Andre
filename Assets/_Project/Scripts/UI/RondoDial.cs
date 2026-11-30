@@ -285,6 +285,8 @@ namespace TDTS.UI
             if (!spinning && !view.TodaysRondo.HasValue && landed.HasValue) Clear();
         }
 
+        private int lastPeg;
+
         private void HandleSpun(RondoResult result)
         {
             float current = wheel.localEulerAngles.z;
@@ -293,6 +295,8 @@ namespace TDTS.UI
             spinTo = current + Mathf.Repeat(target - current, 360f) + 360f * 4f;
             spinStartedAt = Time.time;
             spinning = true;
+            lastPeg = Mathf.FloorToInt(current / 22.5f);
+            TDTS.Audio.Sfx.Play("rondo_spin", 0.6f);
             landed = result;
             cover.SetActive(false);
             chip.SetActive(true);
@@ -315,6 +319,13 @@ namespace TDTS.UI
             float eased = 1f - Mathf.Pow(1f - t, 3f);
             float angle = Mathf.Lerp(spinFrom, spinTo, eased);
             wheel.localEulerAngles = new Vector3(0f, 0f, angle);
+            // A wooden click each time a peg passes the pointer, slowing with the wheel
+            int peg16 = Mathf.FloorToInt(angle / 22.5f);
+            if (peg16 != lastPeg)
+            {
+                lastPeg = peg16;
+                TDTS.Audio.Sfx.Play("rondo_tick", 0.55f - 0.2f * t, 0.06f);
+            }
             if (art)
             {
                 // The pointer flicks back each time a peg passes under it (16 pegs), then springs home
@@ -325,6 +336,7 @@ namespace TDTS.UI
             if (art) pointerArt.localEulerAngles = Vector3.zero;
 
             spinning = false;
+            TDTS.Audio.Sfx.Play("rondo_land", 0.8f);
             Land(landed.Value);
             StartCoroutine(Announce(landed.Value));
         }
